@@ -38,9 +38,9 @@ gradle.buildFinished { result ->
 // This branch carries FongMi TV 5.9.3 sources, but upstream gitignores the
 // private media3 player libraries (lib-*.aar), and the only public mirror of
 // the FongMi media3 fork (clevebitr/media, Dec 1) is too old for 5.9.3
-// (389 javac errors / 110 missing symbols, run #19). clevebitr/TV 5.8.9 is
-// the TV release that matches that media mirror, so in CI we swap the whole
-// source tree to the 5.8.9 baseline, re-apply the Growth OS overlay
+// (389 javac errors / 110 missing symbols, run #19). clevebitr/TV 5.5.6 (2026-07-25, 9faef69) matches that media mirror
+// (its code is from 2026-07; TV 5.8.9 still missed 54 symbols, run #21), so in CI we swap the whole
+// source tree to the 5.5.6 baseline, re-apply the Growth OS overlay
 // (GrowthActivity, assets/growth, launcher manifest entry, app_name) and the
 // CI build fixes (tolerant signing, media3 deps for the composite build,
 // mpv aar validation skip), then build as usual. Workflow files cannot be
@@ -84,6 +84,13 @@ if (System.getenv('CI') && !file('.growth-baseline-applied').exists()) {
     if (baselineDir.exists()) baselineDir.deleteDir()
     def cloneCode = runCmd(['git', 'clone', '--depth', '1',
                             'https://github.com/clevebitr/TV.git', 'baseline-tmp'])
+    if (cloneCode == 0) {
+        // Pin to 5.5.6 (2026-07-25), the TV code contemporary with the
+        // clevebitr/media mirror (2026-07); HEAD 5.8.9 is too new for it.
+        runCmd(['git', '-C', 'baseline-tmp', 'fetch', '--depth', '1', 'origin',
+                '9faef693ab308c5b0b4bdde3af8c053a2e726e2a'])
+        cloneCode = runCmd(['git', '-C', 'baseline-tmp', 'checkout', 'FETCH_HEAD'])
+    }
     if (cloneCode != 0 || !file('baseline-tmp/app/build.gradle').exists()) {
         throw new GradleException('Growth OS baseline switch: clevebitr/TV clone failed')
     }
@@ -171,7 +178,7 @@ android.newDsl=false
 org.gradle.configuration-cache=false
 '''
 
-    // 8. app/build.gradle CI fixes, re-applied on the 5.8.9 file:
+    // 8. app/build.gradle CI fixes, re-applied on the 5.5.6 file:
     //    tolerant local.properties/signing (no release keystore in CI, debug
     //    must not use the release signing config), media3 dependencies so the
     //    composite-build substitution below can supply the fork classes that
@@ -203,6 +210,37 @@ if (localPropsFile.exists()) {
             signingConfig = signingConfigs.release
         }''', '''        debug {
         }''')
+
+    // 5.5.6 uses mode x abi flavor dimensions, so the workflow task
+    // :app:assembleMobileDebug does not exist; collapse to the single
+    // device dimension (universal APK) like later releases.
+    aText = aText.replace('''    flavorDimensions = ["mode", "abi"]
+
+    productFlavors {
+        leanback {
+            dimension "mode"
+        }
+        mobile {
+            dimension "mode"
+        }
+        arm64_v8a {
+            dimension "abi"
+            ndk { abiFilters "arm64-v8a" }
+        }
+        armeabi_v7a {
+            dimension "abi"
+            ndk { abiFilters "armeabi-v7a" }
+        }
+    }''', '''    flavorDimensions = ["device"]
+
+    productFlavors {
+        leanback {
+            dimension "device"
+        }
+        mobile {
+            dimension "device"
+        }
+    }''')
     def media3Deps = [
             'exoplayer', 'exoplayer-hls', 'exoplayer-dash', 'exoplayer-rtsp',
             'exoplayer-smoothstreaming', 'ui', 'session', 'datasource',
@@ -229,8 +267,8 @@ tasks.matching { it.name.startsWith('verify') && it.name.endsWith('MpvNative') }
     def signingPatched = aText.contains("if (localProps['storeFile'])")
     println "::warning::BASELINE appBuild media3=${aText.contains('media3-mpvplayer')} signing=${signingPatched}"
 
-    file('.growth-baseline-applied').text = 'clevebitr/TV 5.8.9 + Growth OS overlay\n'
-    println '::warning::BASELINE switch applied: clevebitr/TV 5.8.9'
+    file('.growth-baseline-applied').text = 'clevebitr/TV 5.5.6 9faef69 + Growth OS overlay\n'
+    println '::warning::BASELINE switch applied: clevebitr/TV 5.5.6 9faef69'
 }
 
 dependencyResolutionManagement {
@@ -243,13 +281,11 @@ dependencyResolutionManagement {
     }
 }
 
-// 5.8.9 baseline module set (chaquo/nodejs/quickjs/thunder included again).
+// 5.5.6 baseline module set.
 include ':app'
 include ':catvod'
 include ':chaquo'
-include ':nodejs'
 include ':quickjs'
-include ':thunder'
 rootProject.name = "TV"
 
 // FongMi media3 fork as composite build. Upstream gitignores lib-*.aar,
