@@ -243,6 +243,14 @@ tasks.register('assembleMobileDebug') {
     def signingPatched = aText.contains("if (localProps['storeFile'])")
     println "::warning::BASELINE appBuild media3=${aText.contains('media3-mpvplayer')} signing=${signingPatched}"
 
+    // Chaquopy needs a host Python matching the target version; the
+    // ubuntu-latest runner ships 3.12, not 3.10 (run #23 failed there).
+    def chaquoBuild = file('chaquo/build.gradle')
+    if (chaquoBuild.exists()) {
+        chaquoBuild.text = chaquoBuild.text.replace('version = "3.10"', 'version = "3.12"')
+        println "::warning::BASELINE chaquo python312=${chaquoBuild.text.contains('version = "3.12"')}"
+    }
+
     file('.growth-baseline-applied').text = 'clevebitr/TV 5.5.6 9faef69 + Growth OS overlay\n'
     println '::warning::BASELINE switch applied: clevebitr/TV 5.5.6 9faef69'
 }
