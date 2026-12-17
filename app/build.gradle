@@ -168,3 +168,11 @@ dependencies {
 }
 
 if (file('test.gradle').isFile()) apply from: 'test.gradle'
+
+// CI diagnostics: capture javac output so settings.gradle can surface
+// compile errors as GitHub annotations.
+tasks.withType(JavaCompile).configureEach { task ->
+    def logFile = layout.buildDirectory.file("javac/${task.name}.log")
+    task.options.compilerArgs += ['-Xstdout', logFile.get().asFile.absolutePath]
+    task.doFirst { logFile.get().asFile.parentFile.mkdirs() }
+}

@@ -40,3 +40,16 @@ gradle.buildFinished { result ->
         }
     }
 }
+
+gradle.taskGraph.afterTask { task, state ->
+    if (state.failure && task.name.contains('JavaWithJavac')) {
+        def f = new File(task.project.layout.buildDirectory.get().asFile, "javac/${task.name}.log")
+        if (f.exists()) {
+            f.readLines().findAll { it.contains('error:') }.take(8).each {
+                println "::error::JAVAC ${it.take(500)}"
+            }
+        } else {
+            println "::error::JAVAC log missing: ${f}"
+        }
+    }
+}
