@@ -115,6 +115,10 @@ AbiApkPackaging.configure(project, SingleArtifact.APK.INSTANCE)
 // here (media3 fork composite build); native libs ship in the separate
 // runtime module APK and are excluded from this APK, so only run the
 // aar validation when the prebuilt aars are actually present.
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs += ['-Xmaxerrs', '5000']
+}
+
 tasks.matching { it.name.startsWith('verify') && it.name.endsWith('MpvNative') }.configureEach {
     enabled = file('libs/lib-mpvplayer-release.aar').exists() && file('libs/lib-decoder-ffmpeg-release.aar').exists()
 }
