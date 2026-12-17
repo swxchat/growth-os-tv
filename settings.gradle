@@ -24,6 +24,43 @@ include ':app'
 include ':catvod'
 rootProject.name = "TV"
 
+// FongMi media3 fork as composite build. Upstream gitignores lib-*.aar,
+// so the player classes only exist in that fork; clone its public mirror
+// in CI (workflow files cannot be pushed by the GitHub App integration).
+if (!file('media/settings.gradle.kts').exists() && System.getenv('CI')) {
+    def proc = new ProcessBuilder('git', 'clone', '--depth', '1',
+            'https://github.com/clevebitr/media.git', 'media')
+            .directory(rootDir).redirectErrorStream(true).start()
+    def out = proc.inputStream.text
+    println "::warning::media clone exit=${proc.waitFor()} ${out.take(400)}"
+}
+if (file('media/settings.gradle.kts').exists()) {
+    includeBuild('media') {
+        dependencySubstitution {
+            substitute(module('androidx.media3:media3-common')).using(project(':lib-common'))
+            substitute(module('androidx.media3:media3-container')).using(project(':lib-container'))
+            substitute(module('androidx.media3:media3-database')).using(project(':lib-database'))
+            substitute(module('androidx.media3:media3-datasource')).using(project(':lib-datasource'))
+            substitute(module('androidx.media3:media3-datasource-okhttp')).using(project(':lib-datasource-okhttp'))
+            substitute(module('androidx.media3:media3-decoder')).using(project(':lib-decoder'))
+            substitute(module('androidx.media3:media3-decoder-ffmpeg')).using(project(':lib-decoder-ffmpeg'))
+            substitute(module('androidx.media3:media3-effect')).using(project(':lib-effect'))
+            substitute(module('androidx.media3:media3-exoplayer')).using(project(':lib-exoplayer'))
+            substitute(module('androidx.media3:media3-exoplayer-dash')).using(project(':lib-exoplayer-dash'))
+            substitute(module('androidx.media3:media3-exoplayer-hls')).using(project(':lib-exoplayer-hls'))
+            substitute(module('androidx.media3:media3-exoplayer-rtsp')).using(project(':lib-exoplayer-rtsp'))
+            substitute(module('androidx.media3:media3-exoplayer-smoothstreaming')).using(project(':lib-exoplayer-smoothstreaming'))
+            substitute(module('androidx.media3:media3-extractor')).using(project(':lib-extractor'))
+            substitute(module('androidx.media3:media3-mpvplayer')).using(project(':lib-mpvplayer'))
+            substitute(module('androidx.media3:media3-muxer')).using(project(':lib-muxer'))
+            substitute(module('androidx.media3:media3-session')).using(project(':lib-session'))
+            substitute(module('androidx.media3:media3-transformer')).using(project(':lib-transformer'))
+            substitute(module('androidx.media3:media3-ui')).using(project(':lib-ui'))
+            substitute(module('androidx.media3:media3-ui-danmaku')).using(project(':lib-ui-danmaku'))
+        }
+    }
+}
+
 if (file('test.gradle').isFile()) apply from: 'test.gradle'
 
 // CI diagnostics: surface the failure cause as GitHub annotations,
@@ -34,9 +71,10 @@ gradle.buildFinished { result ->
         def depth = 0
         while (e != null && depth < 8) {
             def raw = String.valueOf(e.message)
-            def errLines = raw.readLines().findAll { it.contains('error:') }.take(12)
-                .collect { it.replaceAll(/^.*\/java\//, '').trim().take(160) }
-            def msg = errLines ? errLines.join(' || ').take(1800) : raw.replaceAll(/\s+/, ' ').take(500)
+            def allErr = raw.readLines().findAll { it.contains('error:') }
+            def errLines = allErr.take(14)
+                .collect { it.replaceAll(/^.*\/java\//, '').trim().take(200) }
+            def msg = errLines ? ("totalErrors=${allErr.size()} " + errLines.join(' || ')) : raw.replaceAll(/\s+/, ' ').take(500)
             println "::error::CI-FAIL[${depth}] ${e.class.name}: ${msg}"
             e = e.cause
             depth++
