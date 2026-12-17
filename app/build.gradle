@@ -111,6 +111,14 @@ androidComponents.onVariants(androidComponents.selector().withBuildType('release
 
 AbiApkPackaging.configure(project, SingleArtifact.APK.INSTANCE)
 
+// mpv/ffmpeg player aars are gitignored upstream and built from source
+// here (media3 fork composite build); native libs ship in the separate
+// runtime module APK and are excluded from this APK, so only run the
+// aar validation when the prebuilt aars are actually present.
+tasks.matching { it.name.startsWith('verify') && it.name.endsWith('MpvNative') }.configureEach {
+    enabled = file('libs/lib-mpvplayer-release.aar').exists() && file('libs/lib-decoder-ffmpeg-release.aar').exists()
+}
+
 dependencies {
     implementation fileTree(dir: "libs", include: ["*.aar"])
     implementation "androidx.media3:media3-exoplayer:1.8.0"
