@@ -34,6 +34,21 @@ if (!file('media/settings.gradle.kts').exists() && System.getenv('CI')) {
     def out = proc.inputStream.text
     println "::warning::media clone exit=${proc.waitFor()} ${out.take(400)}"
 }
+// Align the fork with this build: same AGP, and force jetbrains annotations
+// (guava wants strictly 13.0, coroutines wants a newer strictly version).
+if (file('media/gradle/libs.versions.toml').exists()) {
+    def catalog = file('media/gradle/libs.versions.toml')
+    catalog.text = catalog.text.replaceAll(/androidGradlePlugin = "[^"]*"/, 'androidGradlePlugin = "9.5.3"')
+    def rootBuild = file('media/build.gradle.kts')
+    if (rootBuild.exists() && !rootBuild.text.contains('growth-os-force-annotations')) {
+        rootBuild.text = rootBuild.text.replaceFirst(/buildscript \{/,
+            'buildscript { // growth-os-force-annotations\n  configurations.classpath { resolutionStrategy { force("org.jetbrains:annotations:23.0.0") } }')
+    }
+    def logicBuild = file('media/build-logic/build.gradle.kts')
+    if (logicBuild.exists() && !logicBuild.text.contains('growth-os-force-annotations')) {
+        logicBuild.text += '\n// growth-os-force-annotations\nconfigurations.configureEach { resolutionStrategy { force("org.jetbrains:annotations:23.0.0") } }\n'
+    }
+}
 if (file('media/settings.gradle.kts').exists()) {
     includeBuild('media') {
         dependencySubstitution {
