@@ -25,3 +25,18 @@ include ':catvod'
 rootProject.name = "TV"
 
 if (file('test.gradle').isFile()) apply from: 'test.gradle'
+
+// CI diagnostics: surface the failure cause as GitHub annotations,
+// since raw Actions logs are not visible without sign-in.
+gradle.buildFinished { result ->
+    if (result.failure) {
+        def e = result.failure
+        def depth = 0
+        while (e != null && depth < 8) {
+            def msg = String.valueOf(e.message).replaceAll(/\s+/, ' ').take(500)
+            println "::error::CI-FAIL[${depth}] ${e.class.name}: ${msg}"
+            e = e.cause
+            depth++
+        }
+    }
+}
