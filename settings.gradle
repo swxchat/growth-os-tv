@@ -43,13 +43,13 @@ gradle.buildFinished { result ->
 
 gradle.taskGraph.afterTask { task, state ->
     if (state.failure && task.name.contains('JavaWithJavac')) {
-        def f = new File(task.project.layout.buildDirectory.get().asFile, "javac/${task.name}.log")
+        def dir = new File(task.project.layout.buildDirectory.get().asFile, 'javac')
+        println "::error::JAVAC-DIR ${task.project.name} exists=${dir.exists()} files=${dir.list()?.join(',')}"
+        def f = new File(dir, "${task.name}.log")
         if (f.exists()) {
             def errs = f.readLines().findAll { it.contains('error:') }.take(10)
+                .collect { it.replaceAll(/^.*\/java\//, '').take(180) }
             println "::error::JAVAC-ALL ${errs.join(' || ').take(1500)}"
-            println "::error::JAVAC-TAIL ${f.readLines().takeRight(6).join(' || ').take(1000)}" 
-        } else {
-            println "::error::JAVAC log missing: ${f}"
         }
     }
 }
