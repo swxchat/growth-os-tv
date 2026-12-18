@@ -106,7 +106,7 @@ window.showDetail = id => {
   const d = DATA.find(x => x.seed_id === id), q = d.quest;
   const mine = records.filter(r => r.seed_id === id);
   $("detail").innerHTML = `
-    <button onclick="document.getElementById('detail').close()" style="float:right">✕ 关闭</button>
+    <button onclick="document.getElementById('detail').close()" style="position:sticky;top:0;float:right;z-index:999;padding:12px 18px;font-size:17px;background:#e53935;color:#fff;border:none;border-radius:999px">✕ 关闭</button>
     <h2>${d.seed_id} ${d.name}</h2>
     <p><span class="tag">${d.category}</span><span class="tag">${d.age_range}</span><span class="tag">${q.duration_label}</span></p>
     <p><b>阶段：</b>${d.stage_note}</p><p><b>适合状态：</b>${(d.family_states||[]).map(s=>STATES[s]).join(" · ")}</p><p><b>兴趣触发：</b>${d.trigger}</p><p><b>开放问题：</b>${d.open_question}</p>
@@ -235,7 +235,7 @@ window.showPathway = pid => {
   const x = PATHS.find(p => p.pathway_id === pid); if (!x) return;
   const cur = pathProgress[pid] || 0;
   $("detail").innerHTML = `
-    <button onclick="document.getElementById('detail').close()" style="float:right">✕ 关闭</button>
+    <button onclick="document.getElementById('detail').close()" style="position:sticky;top:0;float:right;z-index:999;padding:12px 18px;font-size:17px;background:#e53935;color:#fff;border:none;border-radius:999px">✕ 关闭</button>
     <h2>🛤️ ${x.name}</h2><p><span class="tag">${x.category}</span></p>
     <p><b>进入信号：</b>${x.signal}</p>
     <p><b>入口种子：</b>${x.entry_seeds.map(id =>
@@ -339,7 +339,7 @@ window.showResource = rid => {
   const r = allRes().find(x => x.resource_id === rid); if (!r) return;
   const a = r.access[0];
   $("detail").innerHTML = `
-    <button onclick="document.getElementById('detail').close()" style="float:right">✕ 关闭</button>
+    <button onclick="document.getElementById('detail').close()" style="position:sticky;top:0;float:right;z-index:999;padding:12px 18px;font-size:17px;background:#e53935;color:#fff;border:none;border-radius:999px">✕ 关闭</button>
     <h2>📚 ${r.title}</h2>
     <p><span class="tag">${r.category}</span><span class="tag">${r.type}</span>
     <span class="tag">${r.age_min}-${r.age_max}岁</span><span class="tag peak">${priceLabel(a.price_type)}</span></p>
@@ -655,6 +655,7 @@ window.playStream = (url, title) => {
   document.body.appendChild(div);
 };
 
+document.querySelectorAll("[data-tab=library],#tab-library,#library").forEach(e=>e.style.display="none");
 // FongMi 播放器入口
 (function(){
   const btn=document.createElement("button");
