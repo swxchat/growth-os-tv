@@ -436,5 +436,18 @@ gradle.taskGraph.afterTask { task, state ->
         } else {
             println "::error::JAVAC-NOLOG task=${task.path} dir=${dir} files=${dir.list()?.join(',')}"
         }
+        // Run #30: first error named utils/XmlTvParser.java, which exists in
+        // neither the 5.9.3 branch nor the 5.5.6 baseline tree. Locate it
+        // and any javac log under the build dir.
+        def found = []
+        rootDir.eachFileRecurse { if (it.name == 'XmlTvParser.java') found << it.absolutePath }
+        def head = found ? new File(found[0]).readLines().take(35).join(' | ') : ''
+        println "::error::XMLTV-FOUND ${found} head=${head.replace('%', '%25').take(1800)}"
+        def logs = []
+        def bd = task.project.layout.buildDirectory.get().asFile
+        if (bd.exists()) bd.eachFileRecurse {
+            if (it.isFile() && it.name.endsWith('.log') && it.length() < 2000000) logs << it.absolutePath
+        }
+        println "::error::JAVAC-LOGS ${logs.take(20)}"
     }
 }
