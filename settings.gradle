@@ -276,7 +276,39 @@ tasks.register('assembleMobileDebug') {
             cText += "\nchaquopy {\n    defaultConfig {\n        buildPython(\"${py312}\")\n    }\n}\n"
         }
         chaquoBuild.text = cText
-        println "::warning::BASELINE chaquo python312=${cText.contains('version = "3.12"')} arm64only=${!cText.contains('armeabi_v7a')} buildPython=${py312}"
+        // Run #28: pip requirements failed (exit 1, no detail in annotations).
+        // Chaquopy's package repo has no ujson wheel for cp311/cp312 (only
+        // cp310/cp38; lxml and pycryptodome do have cp312 arm64 wheels), so
+        // drop ujson from requirements and ship a stdlib-json shim module
+        // with the same loads/dumps/load/dump surface spiders import.
+        def reqFile = file('chaquo/requirements.txt')
+        if (reqFile.exists()) {
+            reqFile.text = reqFile.text.readLines()
+                    .findAll { !it.trim().toLowerCase().startsWith('ujson') }.join('\n') + '\n'
+        }
+        def shim = file('chaquo/src/main/python/ujson.py')
+        if (!shim.exists()) {
+            shim.parentFile.mkdirs()
+            shim.text = '''# Growth OS CI shim: no Chaquopy ujson wheel for Python 3.12.
+from json import loads, load, JSONDecodeError
+import json as _json
+
+__version__ = "0.0+growth-os-shim"
+
+def dumps(obj, *args, **kwargs):
+    kwargs.pop("ensure_ascii", None)
+    kwargs.pop("escape_forward_slashes", None)
+    kwargs.pop("encode_html_chars", None)
+    return _json.dumps(obj, *args, **kwargs)
+
+def dump(obj, fp, *args, **kwargs):
+    kwargs.pop("ensure_ascii", None)
+    kwargs.pop("escape_forward_slashes", None)
+    kwargs.pop("encode_html_chars", None)
+    return _json.dump(obj, fp, *args, **kwargs)
+'''
+        }
+        println "::warning::BASELINE chaquo python312=${cText.contains('version = "3.12"')} arm64only=${!cText.contains('armeabi_v7a')} buildPython=${py312} req=${reqFile.exists() ? reqFile.text.replaceAll(/\\s+/, ',') : 'none'} shim=${shim.exists()}"
     }
     def appBuild2 = file('app/build.gradle')
     if (appBuild2.exists()) {
