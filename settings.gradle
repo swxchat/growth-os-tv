@@ -420,12 +420,21 @@ if (file('test.gradle').isFile()) apply from: 'test.gradle'
 gradle.taskGraph.afterTask { task, state ->
     if (state.failure && task.name.contains('JavaWithJavac')) {
         def dir = new File(task.project.layout.buildDirectory.get().asFile, 'javac')
-        println "::error::JAVAC-DIR ${task.project.name} exists=${dir.exists()} files=${dir.list()?.join(',')}"
         def f = new File(dir, "${task.name}.log")
         if (f.exists()) {
-            def errs = f.readLines().findAll { it.contains('error:') }.take(10)
-                .collect { it.replaceAll(/^.*\/java\//, '').take(180) }
-            println "::error::JAVAC-ALL ${errs.join(' || ').take(1500)}"
+            def lines = f.readLines()
+            def errs = lines.findAll { it.contains('error:') }
+            def symbols = lines.findAll {
+                it.trim().startsWith('symbol:') || it.contains('does not exist') ||
+                it.contains('cannot access') || it.contains('incompatible types')
+            }.collect { it.trim() }.unique()
+            def first = errs.take(8).collect {
+                it.replaceAll(/^.*\/java\//, '').replaceAll(/\s+/, ' ').take(160)
+            }
+            def msg = "JAVAC-SYMBOLS task=${task.path} total=${errs.size()} symbols=[${symbols.join(' ; ')}] first=[${first.join(' || ')}]"
+            println "::error::${msg.replace('%', '%25').replace('\r', ' ').take(3500)}"
+        } else {
+            println "::error::JAVAC-NOLOG task=${task.path} dir=${dir} files=${dir.list()?.join(',')}"
         }
     }
 }
