@@ -247,8 +247,23 @@ tasks.register('assembleMobileDebug') {
     // ubuntu-latest runner ships 3.12, not 3.10 (run #23 failed there).
     def chaquoBuild = file('chaquo/build.gradle')
     if (chaquoBuild.exists()) {
-        chaquoBuild.text = chaquoBuild.text.replace('version = "3.10"', 'version = "3.12"')
-        println "::warning::BASELINE chaquo python312=${chaquoBuild.text.contains('version = "3.12"')}"
+        def cText = chaquoBuild.text.replace('version = "3.10"', 'version = "3.12"')
+        // Python 3.12 has no armeabi-v7a build; ship arm64 only.
+        cText = cText.replace('''        armeabi_v7a {
+            dimension "abi"
+            ndk { abiFilters "armeabi-v7a" }
+        }
+''', '')
+        chaquoBuild.text = cText
+        println "::warning::BASELINE chaquo python312=${cText.contains('version = "3.12"')} arm64only=${!cText.contains('armeabi_v7a')}"
+    }
+    def appBuild2 = file('app/build.gradle')
+    if (appBuild2.exists()) {
+        appBuild2.text = appBuild2.text.replace('''        armeabi_v7a {
+            dimension "abi"
+            ndk { abiFilters "armeabi-v7a" }
+        }
+''', '')
     }
 
     file('.growth-baseline-applied').text = 'clevebitr/TV 5.5.6 9faef69 + Growth OS overlay\n'
