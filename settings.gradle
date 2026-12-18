@@ -64,6 +64,10 @@ if (System.getenv('CI') && !file('.growth-baseline-applied').exists()) {
     def overlayRoots = [
             'app/src/mobile/java/com/fongmi/android/tv/ui/activity/GrowthActivity.java',
             'app/src/mobile/assets/growth',
+            // Run #37: 5.5.6 baseline has no nodejs module, but the drpy
+            // config engine lives in this branch's nodejs tree; carry it
+            // over the baseline switch like the Growth overlay.
+            'nodejs',
     ]
     overlayRoots.each { rel ->
         def f = file(rel)
@@ -255,8 +259,61 @@ tasks.register('assembleMobileDebug') {
             ndk { abiFilters "armeabi-v7a" }
         }
 ''', '')
+        // Run #26: ubuntu-latest is now Ubuntu 26.04 (system Python 3.14),
+        // so Chaquopy cannot find a host Python 3.12 on PATH. The runner
+        // tool cache still carries 3.12; point buildPython at it.
+        def py312 = null
+        [System.getenv('AGENT_TOOLSDIRECTORY'), System.getenv('RUNNER_TOOL_CACHE'),
+         '/opt/hostedtoolcache'].findAll { it }.each { td ->
+            def base = new File(td, 'Python')
+            if (base.isDirectory()) {
+                base.listFiles().findAll { it.name.startsWith('3.12') }.sort { it.name }.each { v ->
+                    def cand = new File(v, 'x64/bin/python3.12')
+                    if (cand.exists()) py312 = cand.absolutePath
+                }
+            }
+        }
+        if (py312) {
+            // Chaquopy 17: buildPython lives in the chaquopy block; the
+            // deprecated android.defaultConfig.python block ignores it
+            // (run #27 still could not find Python 3.12).
+            runCmd([py312, '--version'])
+            cText += "\nchaquopy {\n    defaultConfig {\n        buildPython(\"${py312}\")\n    }\n}\n"
+        }
         chaquoBuild.text = cText
-        println "::warning::BASELINE chaquo python312=${cText.contains('version = "3.12"')} arm64only=${!cText.contains('armeabi_v7a')}"
+        // Run #28: pip requirements failed (exit 1, no detail in annotations).
+        // Chaquopy's package repo has no ujson wheel for cp311/cp312 (only
+        // cp310/cp38; lxml and pycryptodome do have cp312 arm64 wheels), so
+        // drop ujson from requirements and ship a stdlib-json shim module
+        // with the same loads/dumps/load/dump surface spiders import.
+        def reqFile = file('chaquo/requirements.txt')
+        if (reqFile.exists()) {
+            reqFile.text = reqFile.text.readLines()
+                    .findAll { !it.trim().toLowerCase().startsWith('ujson') }.join('\n') + '\n'
+        }
+        def shim = file('chaquo/src/main/python/ujson.py')
+        if (!shim.exists()) {
+            shim.parentFile.mkdirs()
+            shim.text = '''# Growth OS CI shim: no Chaquopy ujson wheel for Python 3.12.
+from json import loads, load, JSONDecodeError
+import json as _json
+
+__version__ = "0.0+growth-os-shim"
+
+def dumps(obj, *args, **kwargs):
+    kwargs.pop("ensure_ascii", None)
+    kwargs.pop("escape_forward_slashes", None)
+    kwargs.pop("encode_html_chars", None)
+    return _json.dumps(obj, *args, **kwargs)
+
+def dump(obj, fp, *args, **kwargs):
+    kwargs.pop("ensure_ascii", None)
+    kwargs.pop("escape_forward_slashes", None)
+    kwargs.pop("encode_html_chars", None)
+    return _json.dump(obj, fp, *args, **kwargs)
+'''
+        }
+        println "::warning::BASELINE chaquo python312=${cText.contains('version = "3.12"')} arm64only=${!cText.contains('armeabi_v7a')} buildPython=${py312} req=${reqFile.exists() ? reqFile.text.replaceAll(/\\s+/, ',') : 'none'} shim=${shim.exists()}"
     }
     def appBuild2 = file('app/build.gradle')
     if (appBuild2.exists()) {
@@ -267,6 +324,77 @@ tasks.register('assembleMobileDebug') {
 ''', '')
     }
 
+
+    // Run #33: 9 app javac errors, 7 methods called but not defined in
+    // the 5.5.6 baseline tree (Danmaku.empty, PlayerEffectManager
+    // .syncTrackDependentEffects, PlayerManager.toggleDanmaku /
+    // supportsVideoSharpness / getAudioChannelCount, PlaybackActivity
+    // .onChoose) plus MpvPlayerConfig.Builder.setHlsHttpPersistent in
+    // the media mirror. Add minimal implementations.
+    def patchInsert = { String rel, String anchor, String insertion, String marker ->
+        def pf = file(rel)
+        if (pf.exists() && !pf.text.contains(marker) && pf.text.contains(anchor)) {
+            pf.text = pf.text.replace(anchor, insertion + anchor)
+            println "::warning::BASELINE patched ${rel} ${marker}"
+        }
+    }
+    patchInsert('app/src/main/java/com/fongmi/android/tv/bean/Danmaku.java',
+            '    public static Danmaku from(String path) {',
+            '    public static Danmaku empty() { return new Danmaku(); }\n\n',
+            'static Danmaku empty()')
+    patchInsert('app/src/main/java/com/fongmi/android/tv/player/effect/PlayerEffectManager.java',
+            '    private PlayerEffect getEffect() {',
+            '    public void syncTrackDependentEffects() { refreshAudioSetting(); refreshVideoSetting(); }\n\n',
+            'syncTrackDependentEffects')
+    patchInsert('app/src/main/java/com/fongmi/android/tv/player/PlayerManager.java',
+            '    public void addDanmaku(Danmaku item) {',
+            """    public void toggleDanmaku(Danmaku item) {
+        boolean selected = item != null && item.equals(getSelectedDanmaku());
+        setDanmaku(selected ? Danmaku.empty() : item);
+        setDanmakuEnabled(!selected);
+    }
+
+    public boolean supportsVideoSharpness() {
+        return effects.supportsVideoSharpness();
+    }
+
+    public int getAudioChannelCount() {
+        if (player == null) return -1;
+        for (Tracks.Group group : player.getCurrentTracks().getGroups()) {
+            if (group.getType() != C.TRACK_TYPE_AUDIO || !group.isSelected()) continue;
+            for (int i = 0; i < group.length; i++) {
+                if (group.isTrackSelected(i)) return group.getTrackFormat(i).channelCount;
+            }
+        }
+        return -1;
+    }
+
+""",
+            'toggleDanmaku')
+    // Run #34: subclasses declare private onChoose() (opens engine
+    // dialog) which cannot override the public base stub, and
+    // PlayerEngineDialog.show needs a 4-arg overload (title).
+    def playback = file('app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java')
+    if (playback.exists() && !playback.text.contains('void onChoose()')) {
+        def pt = playback.text
+        int idx = pt.lastIndexOf('}')
+        playback.text = pt.substring(0, idx) + '    public void onChoose() {}\n}\n'
+        println '::warning::BASELINE patched PlaybackActivity onChoose'
+    }
+    ['app/src/mobile/java/com/fongmi/android/tv/ui/activity/VideoActivity.java',
+     'app/src/mobile/java/com/fongmi/android/tv/ui/activity/LiveActivity.java',
+     'app/src/leanback/java/com/fongmi/android/tv/ui/activity/VideoActivity.java',
+     'app/src/leanback/java/com/fongmi/android/tv/ui/activity/LiveActivity.java'].each { rel ->
+        def af = file(rel)
+        if (af.exists() && af.text.contains('private void onChoose()')) {
+            af.text = af.text.replace('private void onChoose()', 'public void onChoose()')
+            println "::warning::BASELINE patched ${rel} onChoose public"
+        }
+    }
+    patchInsert('app/src/main/java/com/fongmi/android/tv/ui/dialog/PlayerEngineDialog.java',
+            '    private static int getCurrentEngine(PlayerManager player) {',
+            '    public static void show(FragmentActivity activity, TextView view, PlayerManager player, CharSequence title) { show(activity, view, player); }\n\n',
+            'CharSequence title')
 
     // Download PhET sims in CI (too large for push connector)
     def simNames=['forces-and-motion-basics','balloons-and-static-electricity','states-of-matter-basics','circuit-construction-kit-dc','energy-skate-park-basics','pendulum-lab','gravity-and-orbits','wave-on-a-string','bending-light','build-an-atom','density','balancing-act','color-vision','fractions-intro','make-a-ten']
@@ -329,6 +457,393 @@ if (file('media/gradle/libs.versions.toml').exists()) {
     if (logicBuild.exists() && !logicBuild.text.contains('growth-os-force-annotations')) {
         logicBuild.text += '\n// growth-os-force-annotations\nconfigurations.configureEach { resolutionStrategy { force("org.jetbrains:annotations:23.0.0") } }\n'
     }
+    // Run #25: media/build-logic-settings/settings.gradle.kts declares no
+    // pluginManagement repositories, so its kotlin-dsl buildscript classpath
+    // only searched the Gradle Plugin Portal, which does not host
+    // org.jetbrains.kotlin:kotlin-stdlib:2.4.21 (Maven Central does).
+    // Prepend plugin repositories to both nested included builds.
+    ['media/build-logic-settings/settings.gradle.kts',
+     'media/build-logic/settings.gradle.kts'].each { rel ->
+        def sf = file(rel)
+        if (sf.exists() && !sf.text.contains('growth-os-plugin-repos')) {
+            sf.text = 'pluginManagement { repositories { gradlePluginPortal(); mavenCentral(); google() } } // growth-os-plugin-repos\n' + sf.text
+        }
+    }
+    // Run #31 (annotations via API): 31 app javac errors, 8 missing
+    // FongMi-fork media3 classes absent from the mirror:
+    // AudioChannelMix/Mode, AudioEffectParameters/Processor,
+    // AudioEqualizerController, VideoAdjustment, ColorTone/DetailAdjustEffect.
+    // Write API-compatible stubs into the media clone (effects are
+    // pass-through/no-op; channel-mix math is real for the mpv path).
+    def growthStubs = [:]
+    growthStubs['media/libraries/common/src/main/java/androidx/media3/common/audio/AudioChannelMode.java'] = '''package androidx.media3.common.audio;
+
+// Growth OS CI stub: class exists in the FongMi media3 fork used by TV
+// 5.5.6 but not in the clevebitr/media mirror. Semantics reconstructed
+// from app call sites.
+public final class AudioChannelMode {
+  public static final int AUTO = 0;
+  public static final int STEREO = 1;
+  public static final int MONO = 2;
+  public static final int REVERSE = 3;
+
+  private AudioChannelMode() {}
+
+  public static int clamp(int mode) {
+    return mode < AUTO || mode > REVERSE ? AUTO : mode;
+  }
+
+  public static int resolve(int mode, int channelCount) {
+    return channelCount < 2 ? AUTO : clamp(mode);
+  }
+
+  public static boolean isAuto(int mode) {
+    return clamp(mode) == AUTO;
+  }
+
+  public static boolean isAvailable(int channelCount) {
+    return channelCount >= 2;
+  }
+
+  public static boolean isAvailable(int mode, int channelCount) {
+    return channelCount >= 2;
+  }
+
+  public static boolean canBalance(int mode) {
+    return clamp(mode) != MONO;
+  }
+}
+'''
+    growthStubs['media/libraries/common/src/main/java/androidx/media3/common/audio/AudioChannelMix.java'] = '''package androidx.media3.common.audio;
+
+// Growth OS CI stub: see AudioChannelMode. Matrices are [out][in].
+public final class AudioChannelMix {
+  private AudioChannelMix() {}
+
+  private static float[][] identity(int channelCount) {
+    float[][] mix = new float[channelCount][channelCount];
+    for (int i = 0; i < channelCount; i++) mix[i][i] = 1.0f;
+    return mix;
+  }
+
+  public static float[][] createStereoMix(int channelCount, boolean reverse) {
+    float[][] mix = identity(channelCount);
+    if (reverse && channelCount >= 2) {
+      mix[0][0] = 0.0f; mix[0][1] = 1.0f;
+      mix[1][0] = 1.0f; mix[1][1] = 0.0f;
+    }
+    return mix;
+  }
+
+  public static float[][] createMonoMix(int channelCount) {
+    float[][] mix = identity(channelCount);
+    if (channelCount >= 2) {
+      mix[0][0] = 0.5f; mix[0][1] = 0.5f;
+      mix[1][0] = 0.5f; mix[1][1] = 0.5f;
+    }
+    return mix;
+  }
+
+  public static float[][] createFrontBalanceMix(int channelCount, float balance) {
+    float[][] mix = identity(channelCount);
+    if (channelCount >= 2) {
+      float b = Math.max(-1.0f, Math.min(1.0f, balance));
+      mix[0][0] = b > 0 ? 1.0f - b : 1.0f;
+      mix[1][1] = b < 0 ? 1.0f + b : 1.0f;
+    }
+    return mix;
+  }
+
+  public static float[][] createFrontCenterGainMix(int channelCount, float factor) {
+    float[][] mix = identity(channelCount);
+    if (channelCount >= 3) mix[2][2] = factor;
+    return mix;
+  }
+
+  public static float[][] compose(float[][] first, float[][] second) {
+    int n = first.length;
+    float[][] result = new float[n][n];
+    for (int i = 0; i < n; i++) {
+      for (int j = 0; j < n; j++) {
+        float sum = 0.0f;
+        for (int k = 0; k < n; k++) sum += second[i][k] * first[k][j];
+        result[i][j] = sum;
+      }
+    }
+    return result;
+  }
+}
+'''
+    growthStubs['media/libraries/common/src/main/java/androidx/media3/common/audio/AudioEffectParameters.java'] = '''package androidx.media3.common.audio;
+
+// Growth OS CI stub: see AudioChannelMode.
+public final class AudioEffectParameters {
+  public static final AudioEffectParameters DEFAULT = new Builder().build();
+
+  private final int[] equalizerFrequencies;
+  private final short[] equalizerLevelsMillibels;
+  private final float stability;
+  private final int boostMillibels;
+  private final int preampMillibels;
+  private final int centerGainMillibels;
+  private final float balance;
+  private final int channelMode;
+  private final boolean loudnessEnabled;
+
+  private AudioEffectParameters(Builder builder) {
+    this.equalizerFrequencies = builder.equalizerFrequencies;
+    this.equalizerLevelsMillibels = builder.equalizerLevelsMillibels;
+    this.stability = builder.stability;
+    this.boostMillibels = builder.boostMillibels;
+    this.preampMillibels = builder.preampMillibels;
+    this.centerGainMillibels = builder.centerGainMillibels;
+    this.balance = builder.balance;
+    this.channelMode = builder.channelMode;
+    this.loudnessEnabled = builder.loudnessEnabled;
+  }
+
+  public static boolean isCenterGainAvailable(int channelCount) {
+    return channelCount == 6 || channelCount == 8;
+  }
+
+  public boolean hasBands() {
+    return equalizerLevelsMillibels.length > 0;
+  }
+
+  public boolean hasEffect() {
+    return hasBands() || stability > 0 || boostMillibels != 0 || preampMillibels != 0
+        || centerGainMillibels != 0 || balance != 0 || channelMode != AudioChannelMode.AUTO
+        || loudnessEnabled;
+  }
+
+  public boolean hasCenterGain(int channelCount) {
+    return centerGainMillibels != 0 && isCenterGainAvailable(channelCount);
+  }
+
+  public float getCenterGainFactor() {
+    return (float) Math.pow(10.0, centerGainMillibels / 2000.0);
+  }
+
+  public boolean shouldLimitOutput(int channelCount) {
+    return hasEffect();
+  }
+
+  public int[] getEqualizerFrequencies() { return equalizerFrequencies; }
+  public short[] getEqualizerLevelsMillibels() { return equalizerLevelsMillibels; }
+  public float getStability() { return stability; }
+  public int getBoostMillibels() { return boostMillibels; }
+  public int getPreampMillibels() { return preampMillibels; }
+  public int getCenterGainMillibels() { return centerGainMillibels; }
+  public float getBalance() { return balance; }
+  public int getChannelMode() { return channelMode; }
+  public boolean isLoudnessEnabled() { return loudnessEnabled; }
+
+  public static final class Builder {
+    private int[] equalizerFrequencies = new int[0];
+    private short[] equalizerLevelsMillibels = new short[0];
+    private float stability;
+    private int boostMillibels;
+    private int preampMillibels;
+    private int centerGainMillibels;
+    private float balance;
+    private int channelMode = AudioChannelMode.AUTO;
+    private boolean loudnessEnabled;
+
+    public Builder setEqualizerBands(int[] frequencies, short[] levelsMillibels) {
+      this.equalizerFrequencies = frequencies == null ? new int[0] : frequencies;
+      this.equalizerLevelsMillibels = levelsMillibels == null ? new short[0] : levelsMillibels;
+      return this;
+    }
+
+    public Builder setStability(float stability) { this.stability = stability; return this; }
+    public Builder setBoostMillibels(int boostMillibels) { this.boostMillibels = boostMillibels; return this; }
+    public Builder setPreampMillibels(int preampMillibels) { this.preampMillibels = preampMillibels; return this; }
+    public Builder setCenterGainMillibels(int centerGainMillibels) { this.centerGainMillibels = centerGainMillibels; return this; }
+    public Builder setBalance(float balance) { this.balance = balance; return this; }
+    public Builder setChannelMode(int channelMode) { this.channelMode = channelMode; return this; }
+    public Builder setLoudnessEnabled(boolean loudnessEnabled) { this.loudnessEnabled = loudnessEnabled; return this; }
+
+    public AudioEffectParameters build() {
+      return new AudioEffectParameters(this);
+    }
+  }
+}
+'''
+    growthStubs['media/libraries/common/src/main/java/androidx/media3/common/audio/AudioEffectProcessor.java'] = '''package androidx.media3.common.audio;
+
+import java.nio.ByteBuffer;
+
+// Growth OS CI stub: pass-through processor (inactive). The real FongMi
+// fork class applies equalizer/stability/boost in the PCM pipeline; the
+// mirror does not have it, so audio effects are no-ops on the Exo path.
+public final class AudioEffectProcessor extends BaseAudioProcessor {
+  private AudioEffectParameters parameters = AudioEffectParameters.DEFAULT;
+
+  public void setParameters(AudioEffectParameters parameters, boolean softwareEqualizer) {
+    this.parameters = parameters;
+  }
+
+  public void resetParameters() {
+    this.parameters = AudioEffectParameters.DEFAULT;
+  }
+
+  @Override
+  public boolean isActive() {
+    return false;
+  }
+
+  @Override
+  public void queueInput(ByteBuffer inputBuffer) {
+    int size = inputBuffer.remaining();
+    ByteBuffer output = replaceOutputBuffer(size);
+    output.put(inputBuffer);
+    output.flip();
+  }
+}
+'''
+    growthStubs['media/libraries/exoplayer/src/main/java/androidx/media3/exoplayer/audio/AudioEqualizerController.java'] = '''package androidx.media3.exoplayer.audio;
+
+import android.content.Context;
+
+import androidx.media3.common.audio.AudioEffectParameters;
+import androidx.media3.exoplayer.ExoPlayer;
+
+// Growth OS CI stub: no-op system equalizer controller.
+public final class AudioEqualizerController {
+  public AudioEqualizerController(Context context) {}
+
+  public boolean apply(ExoPlayer player, AudioEffectParameters parameters) {
+    return true;
+  }
+
+  public void release() {}
+}
+'''
+    growthStubs['media/libraries/effect/src/main/java/androidx/media3/effect/VideoAdjustment.java'] = '''package androidx.media3.effect;
+
+// Growth OS CI stub: parameter holder for the stub video effects.
+public final class VideoAdjustment {
+  public static final VideoAdjustment DEFAULT = new Builder().build();
+
+  public final float saturation;
+  public final float contrast;
+  public final float brightness;
+  public final float gamma;
+  public final float hue;
+  public final float redGain;
+  public final float blueGain;
+  public final float sharpness;
+  public final float threshold;
+  public final float shadowLift;
+
+  private VideoAdjustment(Builder builder) {
+    this.saturation = builder.saturation;
+    this.contrast = builder.contrast;
+    this.brightness = builder.brightness;
+    this.gamma = builder.gamma;
+    this.hue = builder.hue;
+    this.redGain = builder.redGain;
+    this.blueGain = builder.blueGain;
+    this.sharpness = builder.sharpness;
+    this.threshold = builder.threshold;
+    this.shadowLift = builder.shadowLift;
+  }
+
+  public static final class Builder {
+    private float saturation = 1.0f;
+    private float contrast = 1.0f;
+    private float brightness;
+    private float gamma = 1.0f;
+    private float hue;
+    private float redGain = 1.0f;
+    private float blueGain = 1.0f;
+    private float sharpness;
+    private float threshold;
+    private float shadowLift;
+
+    public Builder setSaturation(float saturation) { this.saturation = saturation; return this; }
+    public Builder setContrast(float contrast) { this.contrast = contrast; return this; }
+    public Builder setBrightness(float brightness) { this.brightness = brightness; return this; }
+    public Builder setGamma(float gamma) { this.gamma = gamma; return this; }
+    public Builder setHue(float hue) { this.hue = hue; return this; }
+    public Builder setRedGain(float redGain) { this.redGain = redGain; return this; }
+    public Builder setBlueGain(float blueGain) { this.blueGain = blueGain; return this; }
+    public Builder setSharpness(float sharpness) { this.sharpness = sharpness; return this; }
+    public Builder setThreshold(float threshold) { this.threshold = threshold; return this; }
+    public Builder setShadowLift(float shadowLift) { this.shadowLift = shadowLift; return this; }
+
+    public VideoAdjustment build() {
+      return new VideoAdjustment(this);
+    }
+  }
+}
+'''
+    growthStubs['media/libraries/effect/src/main/java/androidx/media3/effect/ColorToneAdjustEffect.java'] = '''package androidx.media3.effect;
+
+import android.content.Context;
+
+import androidx.media3.common.VideoFrameProcessingException;
+
+// Growth OS CI stub: no-op video effect (passthrough shader program).
+public final class ColorToneAdjustEffect implements GlEffect {
+  private VideoAdjustment adjustment = VideoAdjustment.DEFAULT;
+
+  public void setAdjustment(VideoAdjustment adjustment) {
+    this.adjustment = adjustment;
+  }
+
+  @Override
+  public GlShaderProgram toGlShaderProgram(Context context, boolean useHdr)
+      throws VideoFrameProcessingException {
+    return new PassthroughShaderProgram();
+  }
+
+  @Override
+  public boolean isNoOp(int inputWidth, int inputHeight) {
+    return true;
+  }
+}
+'''
+    growthStubs['media/libraries/effect/src/main/java/androidx/media3/effect/DetailAdjustEffect.java'] = '''package androidx.media3.effect;
+
+import android.content.Context;
+
+import androidx.media3.common.VideoFrameProcessingException;
+
+// Growth OS CI stub: no-op video effect (passthrough shader program).
+public final class DetailAdjustEffect implements GlEffect {
+  private VideoAdjustment adjustment = VideoAdjustment.DEFAULT;
+
+  public void setAdjustment(VideoAdjustment adjustment) {
+    this.adjustment = adjustment;
+  }
+
+  @Override
+  public GlShaderProgram toGlShaderProgram(Context context, boolean useHdr)
+      throws VideoFrameProcessingException {
+    return new PassthroughShaderProgram();
+  }
+
+  @Override
+  public boolean isNoOp(int inputWidth, int inputHeight) {
+    return true;
+  }
+}
+'''
+    def stubsWritten = 0
+    growthStubs.each { rel, text ->
+        def sf = file(rel)
+        if (!sf.exists()) { sf.parentFile.mkdirs(); sf.text = text; stubsWritten++ }
+    }
+
+    def mpvConfig = file('media/libraries/mpvplayer/src/main/java/androidx/media3/mpvplayer/MpvPlayerConfig.java')
+    if (mpvConfig.exists() && !mpvConfig.text.contains('setHlsHttpPersistent')) {
+        mpvConfig.text = mpvConfig.text.replace('public Builder addPreInitStringOption',
+            'public Builder setHlsHttpPersistent(boolean hlsHttpPersistent) { return this; }\n    public Builder addPreInitStringOption')
+        println "::warning::BASELINE media mpv hlsHttpPersistent patched=${mpvConfig.text.contains('setHlsHttpPersistent')}"
+    }
+    println "::warning::BASELINE media stubs written=${stubsWritten}/${growthStubs.size()}"
+    println "::warning::BASELINE media plugin repos patched=${file('media/build-logic-settings/settings.gradle.kts').text.contains('growth-os-plugin-repos')}"
     // The forces above only cover the buildscript classpath and build-logic,
     // not the library projects where guava (strict 13.0) meets coroutines
     // (strict newer). Force it in every project of the included build too.
@@ -368,12 +883,21 @@ if (file('test.gradle').isFile()) apply from: 'test.gradle'
 gradle.taskGraph.afterTask { task, state ->
     if (state.failure && task.name.contains('JavaWithJavac')) {
         def dir = new File(task.project.layout.buildDirectory.get().asFile, 'javac')
-        println "::error::JAVAC-DIR ${task.project.name} exists=${dir.exists()} files=${dir.list()?.join(',')}"
         def f = new File(dir, "${task.name}.log")
         if (f.exists()) {
-            def errs = f.readLines().findAll { it.contains('error:') }.take(10)
-                .collect { it.replaceAll(/^.*\/java\//, '').take(180) }
-            println "::error::JAVAC-ALL ${errs.join(' || ').take(1500)}"
+            def lines = f.readLines()
+            def errs = lines.findAll { it.contains('error:') }
+            def symbols = lines.findAll {
+                it.trim().startsWith('symbol:') || it.contains('does not exist') ||
+                it.contains('cannot access') || it.contains('incompatible types')
+            }.collect { it.trim() }.unique()
+            def first = errs.take(8).collect {
+                it.replaceAll(/^.*\/java\//, '').replaceAll(/\s+/, ' ').take(160)
+            }
+            def msg = "JAVAC-SYMBOLS task=${task.path} total=${errs.size()} symbols=[${symbols.join(' ; ')}] first=[${first.join(' || ')}]"
+            println "::error::${msg.replace('%', '%25').replace('\r', ' ').take(3500)}"
+        } else {
+            println "::error::JAVAC-NOLOG task=${task.path} dir=${dir} files=${dir.list()?.join(',')}"
         }
     }
 }
