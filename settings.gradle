@@ -315,6 +315,19 @@ if (file('media/gradle/libs.versions.toml').exists()) {
     if (logicBuild.exists() && !logicBuild.text.contains('growth-os-force-annotations')) {
         logicBuild.text += '\n// growth-os-force-annotations\nconfigurations.configureEach { resolutionStrategy { force("org.jetbrains:annotations:23.0.0") } }\n'
     }
+    // Run #25: media/build-logic-settings/settings.gradle.kts declares no
+    // pluginManagement repositories, so its kotlin-dsl buildscript classpath
+    // only searched the Gradle Plugin Portal, which does not host
+    // org.jetbrains.kotlin:kotlin-stdlib:2.4.21 (Maven Central does).
+    // Prepend plugin repositories to both nested included builds.
+    ['media/build-logic-settings/settings.gradle.kts',
+     'media/build-logic/settings.gradle.kts'].each { rel ->
+        def sf = file(rel)
+        if (sf.exists() && !sf.text.contains('growth-os-plugin-repos')) {
+            sf.text = 'pluginManagement { repositories { gradlePluginPortal(); mavenCentral(); google() } } // growth-os-plugin-repos\n' + sf.text
+        }
+    }
+    println "::warning::BASELINE media plugin repos patched=${file('media/build-logic-settings/settings.gradle.kts').text.contains('growth-os-plugin-repos')}"
     // The forces above only cover the buildscript classpath and build-logic,
     // not the library projects where guava (strict 13.0) meets coroutines
     // (strict newer). Force it in every project of the included build too.
