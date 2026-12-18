@@ -380,6 +380,369 @@ if (file('media/gradle/libs.versions.toml').exists()) {
             sf.text = 'pluginManagement { repositories { gradlePluginPortal(); mavenCentral(); google() } } // growth-os-plugin-repos\n' + sf.text
         }
     }
+    // Run #31 (annotations via API): 31 app javac errors, 8 missing
+    // FongMi-fork media3 classes absent from the mirror:
+    // AudioChannelMix/Mode, AudioEffectParameters/Processor,
+    // AudioEqualizerController, VideoAdjustment, ColorTone/DetailAdjustEffect.
+    // Write API-compatible stubs into the media clone (effects are
+    // pass-through/no-op; channel-mix math is real for the mpv path).
+    def growthStubs = [:]
+    growthStubs['media/libraries/common/src/main/java/androidx/media3/common/audio/AudioChannelMode.java'] = '''package androidx.media3.common.audio;
+
+// Growth OS CI stub: class exists in the FongMi media3 fork used by TV
+// 5.5.6 but not in the clevebitr/media mirror. Semantics reconstructed
+// from app call sites.
+public final class AudioChannelMode {
+  public static final int AUTO = 0;
+  public static final int STEREO = 1;
+  public static final int MONO = 2;
+  public static final int REVERSE = 3;
+
+  private AudioChannelMode() {}
+
+  public static int clamp(int mode) {
+    return mode < AUTO || mode > REVERSE ? AUTO : mode;
+  }
+
+  public static int resolve(int mode, int channelCount) {
+    return channelCount < 2 ? AUTO : clamp(mode);
+  }
+
+  public static boolean isAuto(int mode) {
+    return clamp(mode) == AUTO;
+  }
+
+  public static boolean isAvailable(int channelCount) {
+    return channelCount >= 2;
+  }
+
+  public static boolean isAvailable(int mode, int channelCount) {
+    return channelCount >= 2;
+  }
+
+  public static boolean canBalance(int mode) {
+    return clamp(mode) != MONO;
+  }
+}
+'''
+    growthStubs['media/libraries/common/src/main/java/androidx/media3/common/audio/AudioChannelMix.java'] = '''package androidx.media3.common.audio;
+
+// Growth OS CI stub: see AudioChannelMode. Matrices are [out][in].
+public final class AudioChannelMix {
+  private AudioChannelMix() {}
+
+  private static float[][] identity(int channelCount) {
+    float[][] mix = new float[channelCount][channelCount];
+    for (int i = 0; i < channelCount; i++) mix[i][i] = 1.0f;
+    return mix;
+  }
+
+  public static float[][] createStereoMix(int channelCount, boolean reverse) {
+    float[][] mix = identity(channelCount);
+    if (reverse && channelCount >= 2) {
+      mix[0][0] = 0.0f; mix[0][1] = 1.0f;
+      mix[1][0] = 1.0f; mix[1][1] = 0.0f;
+    }
+    return mix;
+  }
+
+  public static float[][] createMonoMix(int channelCount) {
+    float[][] mix = identity(channelCount);
+    if (channelCount >= 2) {
+      mix[0][0] = 0.5f; mix[0][1] = 0.5f;
+      mix[1][0] = 0.5f; mix[1][1] = 0.5f;
+    }
+    return mix;
+  }
+
+  public static float[][] createFrontBalanceMix(int channelCount, float balance) {
+    float[][] mix = identity(channelCount);
+    if (channelCount >= 2) {
+      float b = Math.max(-1.0f, Math.min(1.0f, balance));
+      mix[0][0] = b > 0 ? 1.0f - b : 1.0f;
+      mix[1][1] = b < 0 ? 1.0f + b : 1.0f;
+    }
+    return mix;
+  }
+
+  public static float[][] createFrontCenterGainMix(int channelCount, float factor) {
+    float[][] mix = identity(channelCount);
+    if (channelCount >= 3) mix[2][2] = factor;
+    return mix;
+  }
+
+  public static float[][] compose(float[][] first, float[][] second) {
+    int n = first.length;
+    float[][] result = new float[n][n];
+    for (int i = 0; i < n; i++) {
+      for (int j = 0; j < n; j++) {
+        float sum = 0.0f;
+        for (int k = 0; k < n; k++) sum += second[i][k] * first[k][j];
+        result[i][j] = sum;
+      }
+    }
+    return result;
+  }
+}
+'''
+    growthStubs['media/libraries/common/src/main/java/androidx/media3/common/audio/AudioEffectParameters.java'] = '''package androidx.media3.common.audio;
+
+// Growth OS CI stub: see AudioChannelMode.
+public final class AudioEffectParameters {
+  public static final AudioEffectParameters DEFAULT = new Builder().build();
+
+  private final int[] equalizerFrequencies;
+  private final short[] equalizerLevelsMillibels;
+  private final float stability;
+  private final int boostMillibels;
+  private final int preampMillibels;
+  private final int centerGainMillibels;
+  private final float balance;
+  private final int channelMode;
+  private final boolean loudnessEnabled;
+
+  private AudioEffectParameters(Builder builder) {
+    this.equalizerFrequencies = builder.equalizerFrequencies;
+    this.equalizerLevelsMillibels = builder.equalizerLevelsMillibels;
+    this.stability = builder.stability;
+    this.boostMillibels = builder.boostMillibels;
+    this.preampMillibels = builder.preampMillibels;
+    this.centerGainMillibels = builder.centerGainMillibels;
+    this.balance = builder.balance;
+    this.channelMode = builder.channelMode;
+    this.loudnessEnabled = builder.loudnessEnabled;
+  }
+
+  public static boolean isCenterGainAvailable(int channelCount) {
+    return channelCount == 6 || channelCount == 8;
+  }
+
+  public boolean hasBands() {
+    return equalizerLevelsMillibels.length > 0;
+  }
+
+  public boolean hasEffect() {
+    return hasBands() || stability > 0 || boostMillibels != 0 || preampMillibels != 0
+        || centerGainMillibels != 0 || balance != 0 || channelMode != AudioChannelMode.AUTO
+        || loudnessEnabled;
+  }
+
+  public boolean hasCenterGain(int channelCount) {
+    return centerGainMillibels != 0 && isCenterGainAvailable(channelCount);
+  }
+
+  public float getCenterGainFactor() {
+    return (float) Math.pow(10.0, centerGainMillibels / 2000.0);
+  }
+
+  public boolean shouldLimitOutput(int channelCount) {
+    return hasEffect();
+  }
+
+  public int[] getEqualizerFrequencies() { return equalizerFrequencies; }
+  public short[] getEqualizerLevelsMillibels() { return equalizerLevelsMillibels; }
+  public float getStability() { return stability; }
+  public int getBoostMillibels() { return boostMillibels; }
+  public int getPreampMillibels() { return preampMillibels; }
+  public int getCenterGainMillibels() { return centerGainMillibels; }
+  public float getBalance() { return balance; }
+  public int getChannelMode() { return channelMode; }
+  public boolean isLoudnessEnabled() { return loudnessEnabled; }
+
+  public static final class Builder {
+    private int[] equalizerFrequencies = new int[0];
+    private short[] equalizerLevelsMillibels = new short[0];
+    private float stability;
+    private int boostMillibels;
+    private int preampMillibels;
+    private int centerGainMillibels;
+    private float balance;
+    private int channelMode = AudioChannelMode.AUTO;
+    private boolean loudnessEnabled;
+
+    public Builder setEqualizerBands(int[] frequencies, short[] levelsMillibels) {
+      this.equalizerFrequencies = frequencies == null ? new int[0] : frequencies;
+      this.equalizerLevelsMillibels = levelsMillibels == null ? new short[0] : levelsMillibels;
+      return this;
+    }
+
+    public Builder setStability(float stability) { this.stability = stability; return this; }
+    public Builder setBoostMillibels(int boostMillibels) { this.boostMillibels = boostMillibels; return this; }
+    public Builder setPreampMillibels(int preampMillibels) { this.preampMillibels = preampMillibels; return this; }
+    public Builder setCenterGainMillibels(int centerGainMillibels) { this.centerGainMillibels = centerGainMillibels; return this; }
+    public Builder setBalance(float balance) { this.balance = balance; return this; }
+    public Builder setChannelMode(int channelMode) { this.channelMode = channelMode; return this; }
+    public Builder setLoudnessEnabled(boolean loudnessEnabled) { this.loudnessEnabled = loudnessEnabled; return this; }
+
+    public AudioEffectParameters build() {
+      return new AudioEffectParameters(this);
+    }
+  }
+}
+'''
+    growthStubs['media/libraries/common/src/main/java/androidx/media3/common/audio/AudioEffectProcessor.java'] = '''package androidx.media3.common.audio;
+
+import java.nio.ByteBuffer;
+
+// Growth OS CI stub: pass-through processor (inactive). The real FongMi
+// fork class applies equalizer/stability/boost in the PCM pipeline; the
+// mirror does not have it, so audio effects are no-ops on the Exo path.
+public final class AudioEffectProcessor extends BaseAudioProcessor {
+  private AudioEffectParameters parameters = AudioEffectParameters.DEFAULT;
+
+  public void setParameters(AudioEffectParameters parameters, boolean softwareEqualizer) {
+    this.parameters = parameters;
+  }
+
+  public void resetParameters() {
+    this.parameters = AudioEffectParameters.DEFAULT;
+  }
+
+  @Override
+  public boolean isActive() {
+    return false;
+  }
+
+  @Override
+  public void queueInput(ByteBuffer inputBuffer) {
+    int size = inputBuffer.remaining();
+    ByteBuffer output = replaceOutputBuffer(size);
+    output.put(inputBuffer);
+    output.flip();
+  }
+}
+'''
+    growthStubs['media/libraries/exoplayer/src/main/java/androidx/media3/exoplayer/audio/AudioEqualizerController.java'] = '''package androidx.media3.exoplayer.audio;
+
+import android.content.Context;
+
+import androidx.media3.common.audio.AudioEffectParameters;
+import androidx.media3.exoplayer.ExoPlayer;
+
+// Growth OS CI stub: no-op system equalizer controller.
+public final class AudioEqualizerController {
+  public AudioEqualizerController(Context context) {}
+
+  public boolean apply(ExoPlayer player, AudioEffectParameters parameters) {
+    return true;
+  }
+
+  public void release() {}
+}
+'''
+    growthStubs['media/libraries/effect/src/main/java/androidx/media3/effect/VideoAdjustment.java'] = '''package androidx.media3.effect;
+
+// Growth OS CI stub: parameter holder for the stub video effects.
+public final class VideoAdjustment {
+  public static final VideoAdjustment DEFAULT = new Builder().build();
+
+  public final float saturation;
+  public final float contrast;
+  public final float brightness;
+  public final float gamma;
+  public final float hue;
+  public final float redGain;
+  public final float blueGain;
+  public final float sharpness;
+  public final float threshold;
+  public final float shadowLift;
+
+  private VideoAdjustment(Builder builder) {
+    this.saturation = builder.saturation;
+    this.contrast = builder.contrast;
+    this.brightness = builder.brightness;
+    this.gamma = builder.gamma;
+    this.hue = builder.hue;
+    this.redGain = builder.redGain;
+    this.blueGain = builder.blueGain;
+    this.sharpness = builder.sharpness;
+    this.threshold = builder.threshold;
+    this.shadowLift = builder.shadowLift;
+  }
+
+  public static final class Builder {
+    private float saturation = 1.0f;
+    private float contrast = 1.0f;
+    private float brightness;
+    private float gamma = 1.0f;
+    private float hue;
+    private float redGain = 1.0f;
+    private float blueGain = 1.0f;
+    private float sharpness;
+    private float threshold;
+    private float shadowLift;
+
+    public Builder setSaturation(float saturation) { this.saturation = saturation; return this; }
+    public Builder setContrast(float contrast) { this.contrast = contrast; return this; }
+    public Builder setBrightness(float brightness) { this.brightness = brightness; return this; }
+    public Builder setGamma(float gamma) { this.gamma = gamma; return this; }
+    public Builder setHue(float hue) { this.hue = hue; return this; }
+    public Builder setRedGain(float redGain) { this.redGain = redGain; return this; }
+    public Builder setBlueGain(float blueGain) { this.blueGain = blueGain; return this; }
+    public Builder setSharpness(float sharpness) { this.sharpness = sharpness; return this; }
+    public Builder setThreshold(float threshold) { this.threshold = threshold; return this; }
+    public Builder setShadowLift(float shadowLift) { this.shadowLift = shadowLift; return this; }
+
+    public VideoAdjustment build() {
+      return new VideoAdjustment(this);
+    }
+  }
+}
+'''
+    growthStubs['media/libraries/effect/src/main/java/androidx/media3/effect/ColorToneAdjustEffect.java'] = '''package androidx.media3.effect;
+
+import android.content.Context;
+
+// Growth OS CI stub: no-op video effect (passthrough shader program).
+public final class ColorToneAdjustEffect implements GlEffect {
+  private VideoAdjustment adjustment = VideoAdjustment.DEFAULT;
+
+  public void setAdjustment(VideoAdjustment adjustment) {
+    this.adjustment = adjustment;
+  }
+
+  @Override
+  public GlShaderProgram toGlShaderProgram(Context context, boolean useHdr)
+      throws VideoFrameProcessingException {
+    return new PassthroughShaderProgram();
+  }
+
+  @Override
+  public boolean isNoOp(int inputWidth, int inputHeight) {
+    return true;
+  }
+}
+'''
+    growthStubs['media/libraries/effect/src/main/java/androidx/media3/effect/DetailAdjustEffect.java'] = '''package androidx.media3.effect;
+
+import android.content.Context;
+
+// Growth OS CI stub: no-op video effect (passthrough shader program).
+public final class DetailAdjustEffect implements GlEffect {
+  private VideoAdjustment adjustment = VideoAdjustment.DEFAULT;
+
+  public void setAdjustment(VideoAdjustment adjustment) {
+    this.adjustment = adjustment;
+  }
+
+  @Override
+  public GlShaderProgram toGlShaderProgram(Context context, boolean useHdr)
+      throws VideoFrameProcessingException {
+    return new PassthroughShaderProgram();
+  }
+
+  @Override
+  public boolean isNoOp(int inputWidth, int inputHeight) {
+    return true;
+  }
+}
+'''
+    def stubsWritten = 0
+    growthStubs.each { rel, text ->
+        def sf = file(rel)
+        if (!sf.exists()) { sf.parentFile.mkdirs(); sf.text = text; stubsWritten++ }
+    }
+    println "::warning::BASELINE media stubs written=${stubsWritten}/${growthStubs.size()}"
     println "::warning::BASELINE media plugin repos patched=${file('media/build-logic-settings/settings.gradle.kts').text.contains('growth-os-plugin-repos')}"
     // The forces above only cover the buildscript classpath and build-logic,
     // not the library projects where guava (strict 13.0) meets coroutines
@@ -436,18 +799,5 @@ gradle.taskGraph.afterTask { task, state ->
         } else {
             println "::error::JAVAC-NOLOG task=${task.path} dir=${dir} files=${dir.list()?.join(',')}"
         }
-        // Run #30: first error named utils/XmlTvParser.java, which exists in
-        // neither the 5.9.3 branch nor the 5.5.6 baseline tree. Locate it
-        // and any javac log under the build dir.
-        def found = []
-        rootDir.eachFileRecurse { if (it.name == 'XmlTvParser.java') found << it.absolutePath }
-        def head = found ? new File(found[0]).readLines().take(35).join(' | ') : ''
-        println "::error::XMLTV-FOUND ${found} head=${head.replace('%', '%25').take(1800)}"
-        def logs = []
-        def bd = task.project.layout.buildDirectory.get().asFile
-        if (bd.exists()) bd.eachFileRecurse {
-            if (it.isFile() && it.name.endsWith('.log') && it.length() < 2000000) logs << it.absolutePath
-        }
-        println "::error::JAVAC-LOGS ${logs.take(20)}"
     }
 }
