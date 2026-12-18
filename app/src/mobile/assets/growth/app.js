@@ -29,7 +29,7 @@ $("tabs").onclick = e => {
   if (e.target.tagName !== "BUTTON") return;
   const tab = e.target.dataset.tab;
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
-  ["pick","library","path","track","archive"].forEach(k => { const el=$("tab-"+k); el.hidden = k !== tab; el.style.display=""; });
+  ["pick","library","explore","path","track","archive"].forEach(k => { const el=$("tab-"+k); el.hidden = k !== tab; el.style.display=""; });
   if (tab === "archive") renderArchive();
 };
 const cats = ["", ...new Set(DATA.map(d => d.category))];
@@ -541,7 +541,7 @@ $("updateBtn").onclick = () => checkContentUpdate(true);
   const last = localStorage.getItem("growth_last_tab");
   if (last === "library") {
     document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("active", b.dataset.tab===last));
-    ["pick","library","path","track","archive"].forEach(x=>{
+    ["pick","library","explore","path","track","archive"].forEach(x=>{
       const el=document.getElementById("tab-"+x); if(el){ el.hidden = x!==last; el.style.display=""; }
     });
   }
@@ -663,4 +663,15 @@ document.querySelectorAll("[data-tab=library],#tab-library,#library").forEach(e=
   btn.style.cssText="position:fixed;right:12px;bottom:76px;z-index:99;padding:14px 18px;border-radius:999px;background:#2e7d32;color:#fff;font-size:16px;border:none;box-shadow:0 4px 14px rgba(0,0,0,.3)";
   btn.onclick=()=>{ if(window.AndroidBridge&&AndroidBridge.openPlayer) AndroidBridge.openPlayer(); };
   document.body.appendChild(btn);
+})();
+
+// 动手探索
+(function(){
+ const SIMS=[["balloons-and-static-electricity","🎈 气球与静电","4岁+"],["color-vision","🌈 颜色视觉","4岁+"],["energy-skate-park-basics","🛹 能量滑板","5岁+"],["forces-and-motion-basics","🧲 力与运动","5岁+"],["states-of-matter-basics","🧊 物质三态","5岁+"],["wave-on-a-string","〰️ 绳子上的波","5岁+"],["balancing-act","⚖️ 平衡实验","5岁+"],["make-a-ten","🔟 凑十法","5岁+"],["circuit-construction-kit-dc","💡 电路搭建","6岁+"],["pendulum-lab","🕰️ 单摆实验室","6岁+"],["gravity-and-orbits","🪐 引力与轨道","6岁+"],["density","🚢 密度沉浮","6岁+"],["fractions-intro","🍰 分数入门","6岁+"],["bending-light","🔦 光的折射","7岁+"],["build-an-atom","⚛️ 搭建原子","7岁+"]];
+ const WEB=[["https://musiclab.chromeexperiments.com","🎵 音乐实验室","4岁+"],["https://artsandculture.google.com/experiment/blob-opera","🎤 Blob Opera","4岁+"],["https://quickdraw.withgoogle.com","✏️ 你画我猜AI","5岁+"],["https://www.autodraw.com","🖍️ AutoDraw","5岁+"]];
+ const el=document.getElementById("sims"); if(!el) return;
+ el.innerHTML='<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">'+
+  SIMS.map(s=>`<button style="padding:22px 8px;font-size:18px;border-radius:16px" onclick="openSim('sims/${s[0]}.html')">${s[1]}<br><small>${s[2]} · 离线</small></button>`).join("")+
+  WEB.map(s=>`<button style="padding:22px 8px;font-size:18px;border-radius:16px" onclick="openSim('${s[0]}')">${s[1]}<br><small>${s[2]} · 联网</small></button>`).join("")+'</div>';
+ window.openSim=u=>{ if(window.AndroidBridge&&AndroidBridge.openSim) AndroidBridge.openSim(u); else location.href=u; };
 })();

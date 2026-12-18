@@ -69,3 +69,5 @@ body.locked #tabs button[data-tab="track"],body.locked #tabs button[data-tab="ar
 @media (orientation:landscape){
   #playerOverlay iframe,#playerOverlay video{width:min(100%,calc((100dvh - 70px)*16/9))}
 }
+
+#detail{padding-top:64px}dialog>button:first-child{position:fixed!important;top:14px;right:14px;z-index:9999;padding:14px 22px!important;font-size:18px;background:#e53935!important;color:#fff!important;border:none;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.35)}

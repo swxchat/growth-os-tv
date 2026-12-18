@@ -11,6 +11,7 @@
 <nav id="tabs">
 <button data-tab="pick" class="active">🌱 选卡</button>
 
+<button data-tab="explore">🧪 动手探索</button>
 <button data-tab="path">🛤️ 深度路径</button>
 <button data-tab="track">📊 跟踪</button>
 <button data-tab="archive">🗂️ 已归档 <span id="archCount"></span></button>
@@ -45,6 +46,7 @@
 <input id="custUrl" placeholder="链接（可空）">
 <button onclick="addCustomResource()">添加</button></div></details>
 </section>
+<section id="tab-explore" hidden><div id="sims"></div><p><small>Simulation by PhET Interactive Simulations, University of Colorado Boulder, licensed under CC BY-NC 4.0 (https://phet.colorado.edu)</small></p></section>
 <section id="tab-path" hidden><div id="pathRec"></div><div id="paths"></div></section>
 <section id="tab-track" hidden>
 <div id="stats"></div><h4>最近记录</h4><ul id="history"></ul>
@@ -57,45 +59,5 @@
 </main>
 <dialog id="detail"></dialog>
 <script src="data.js"></script>
-<script>
-// 在线更新引导 v3.0: 优先用缓存的最新代码, 后台检查新版, 下次打开生效
-(function(){
-  var BUNDLE_VERSION = 2;
-  function run(js, css){
-    if (css) { var s=document.createElement('style'); s.textContent=css; document.head.appendChild(s); }
-    var sc=document.createElement('script'); sc.textContent=js; document.body.appendChild(sc);
-  }
-  var cached = null;
-  try { cached = JSON.parse(localStorage.getItem('growth_bundle')||'null'); } catch(e){}
-  if (cached && cached.version > BUNDLE_VERSION && cached.app_js) {
-    run(cached.app_js, cached.css);
-  } else {
-    document.write('<scr'+'ipt src="app.js"></scr'+'ipt>');
-  }
-  // 后台检查新版代码包
-  setTimeout(function(){
-    try {
-      var src = window.CONTENT_SOURCES || {};
-      var urls = [];
-      if (src.gitee_user) urls.push('https://gitee.com/'+src.gitee_user+'/'+src.repo+'/raw/'+(src.gitee_branch||src.branch)+'/bundle.json');
-      if (src.github_user) urls.push('https://cdn.jsdelivr.net/gh/'+src.github_user+'/'+src.repo+'@'+src.branch+'/bundle.json');
-      var cur = Math.max(BUNDLE_VERSION, cached ? cached.version : 0);
-      (async function(){
-        for (var i=0;i<urls.length;i++){
-          try {
-            var r = await fetch(urls[i]+'?t='+Date.now(), {cache:'no-store'});
-            if (!r.ok) continue;
-            var b = await r.json();
-            if (b.version > cur && b.app_js) {
-              localStorage.setItem('growth_bundle', JSON.stringify(b));
-              if (confirm('Growth OS 有新版，现在更新吗？')) location.reload();
-            }
-            break;
-          } catch(e){}
-        }
-      })();
-    } catch(e){}
-  }, 1500);
-})();
-</script>
+<script>try{localStorage.removeItem("growth_bundle")}catch(e){}</script><script src="app.js"></script>
 </body></html>
