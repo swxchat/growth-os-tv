@@ -693,6 +693,8 @@ public final class VideoAdjustment {
 
 import android.content.Context;
 
+import androidx.media3.common.VideoFrameProcessingException;
+
 // Growth OS CI stub: no-op video effect (passthrough shader program).
 public final class ColorToneAdjustEffect implements GlEffect {
   private VideoAdjustment adjustment = VideoAdjustment.DEFAULT;
@@ -716,6 +718,8 @@ public final class ColorToneAdjustEffect implements GlEffect {
     growthStubs['media/libraries/effect/src/main/java/androidx/media3/effect/DetailAdjustEffect.java'] = '''package androidx.media3.effect;
 
 import android.content.Context;
+
+import androidx.media3.common.VideoFrameProcessingException;
 
 // Growth OS CI stub: no-op video effect (passthrough shader program).
 public final class DetailAdjustEffect implements GlEffect {
