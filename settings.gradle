@@ -269,8 +269,11 @@ tasks.register('assembleMobileDebug') {
             }
         }
         if (py312) {
-            cText = cText.replace('version = "3.12"',
-                    "version = \"3.12\"\n            buildPython \"${py312}\"")
+            // Chaquopy 17: buildPython lives in the chaquopy block; the
+            // deprecated android.defaultConfig.python block ignores it
+            // (run #27 still could not find Python 3.12).
+            runCmd([py312, '--version'])
+            cText += "\nchaquopy {\n    defaultConfig {\n        buildPython(\"${py312}\")\n    }\n}\n"
         }
         chaquoBuild.text = cText
         println "::warning::BASELINE chaquo python312=${cText.contains('version = "3.12"')} arm64only=${!cText.contains('armeabi_v7a')} buildPython=${py312}"
