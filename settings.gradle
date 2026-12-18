@@ -319,6 +319,61 @@ def dump(obj, fp, *args, **kwargs):
 ''', '')
     }
 
+
+    // Run #33: 9 app javac errors, 7 methods called but not defined in
+    // the 5.5.6 baseline tree (Danmaku.empty, PlayerEffectManager
+    // .syncTrackDependentEffects, PlayerManager.toggleDanmaku /
+    // supportsVideoSharpness / getAudioChannelCount, PlaybackActivity
+    // .onChoose) plus MpvPlayerConfig.Builder.setHlsHttpPersistent in
+    // the media mirror. Add minimal implementations.
+    def patchInsert = { String rel, String anchor, String insertion, String marker ->
+        def pf = file(rel)
+        if (pf.exists() && !pf.text.contains(marker) && pf.text.contains(anchor)) {
+            pf.text = pf.text.replace(anchor, insertion + anchor)
+            println "::warning::BASELINE patched ${rel} ${marker}"
+        }
+    }
+    patchInsert('app/src/main/java/com/fongmi/android/tv/bean/Danmaku.java',
+            '    public static Danmaku from(String path) {',
+            '    public static Danmaku empty() { return new Danmaku(); }\n\n',
+            'static Danmaku empty()')
+    patchInsert('app/src/main/java/com/fongmi/android/tv/player/effect/PlayerEffectManager.java',
+            '    private PlayerEffect getEffect() {',
+            '    public void syncTrackDependentEffects() { refreshAudioSetting(); refreshVideoSetting(); }\n\n',
+            'syncTrackDependentEffects')
+    patchInsert('app/src/main/java/com/fongmi/android/tv/player/PlayerManager.java',
+            '    public void addDanmaku(Danmaku item) {',
+            """    public void toggleDanmaku(Danmaku item) {
+        boolean selected = item != null && item.equals(getSelectedDanmaku());
+        setDanmaku(selected ? Danmaku.empty() : item);
+        setDanmakuEnabled(!selected);
+    }
+
+    public boolean supportsVideoSharpness() {
+        return effects.supportsVideoSharpness();
+    }
+
+    public int getAudioChannelCount() {
+        if (player == null) return -1;
+        for (Tracks.Group group : player.getCurrentTracks().getGroups()) {
+            if (group.getType() != C.TRACK_TYPE_AUDIO || !group.isSelected()) continue;
+            for (int i = 0; i < group.length; i++) {
+                if (group.isTrackSelected(i)) return group.getTrackFormat(i).channelCount;
+            }
+        }
+        return -1;
+    }
+
+""",
+            'toggleDanmaku')
+    def playback = file('app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java')
+    if (playback.exists() && !playback.text.contains('void onChoose()')) {
+        def pt = playback.text
+        int idx = pt.lastIndexOf('}')
+        playback.text = pt.substring(0, idx) + '    public void onChoose() {}\n}\n'
+        println '::warning::BASELINE patched PlaybackActivity onChoose'
+    }
+
     file('.growth-baseline-applied').text = 'clevebitr/TV 5.5.6 9faef69 + Growth OS overlay\n'
     println '::warning::BASELINE switch applied: clevebitr/TV 5.5.6 9faef69'
 }
@@ -745,6 +800,13 @@ public final class DetailAdjustEffect implements GlEffect {
     growthStubs.each { rel, text ->
         def sf = file(rel)
         if (!sf.exists()) { sf.parentFile.mkdirs(); sf.text = text; stubsWritten++ }
+    }
+
+    def mpvConfig = file('media/libraries/mpvplayer/src/main/java/androidx/media3/mpvplayer/MpvPlayerConfig.java')
+    if (mpvConfig.exists() && !mpvConfig.text.contains('setHlsHttpPersistent')) {
+        mpvConfig.text = mpvConfig.text.replace('public Builder addPreInitStringOption',
+            'public Builder setHlsHttpPersistent(boolean hlsHttpPersistent) { return this; }\n    public Builder addPreInitStringOption')
+        println "::warning::BASELINE media mpv hlsHttpPersistent patched=${mpvConfig.text.contains('setHlsHttpPersistent')}"
     }
     println "::warning::BASELINE media stubs written=${stubsWritten}/${growthStubs.size()}"
     println "::warning::BASELINE media plugin repos patched=${file('media/build-logic-settings/settings.gradle.kts').text.contains('growth-os-plugin-repos')}"
