@@ -366,6 +366,9 @@ def dump(obj, fp, *args, **kwargs):
 
 """,
             'toggleDanmaku')
+    // Run #34: subclasses declare private onChoose() (opens engine
+    // dialog) which cannot override the public base stub, and
+    // PlayerEngineDialog.show needs a 4-arg overload (title).
     def playback = file('app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java')
     if (playback.exists() && !playback.text.contains('void onChoose()')) {
         def pt = playback.text
@@ -373,6 +376,20 @@ def dump(obj, fp, *args, **kwargs):
         playback.text = pt.substring(0, idx) + '    public void onChoose() {}\n}\n'
         println '::warning::BASELINE patched PlaybackActivity onChoose'
     }
+    ['app/src/mobile/java/com/fongmi/android/tv/ui/activity/VideoActivity.java',
+     'app/src/mobile/java/com/fongmi/android/tv/ui/activity/LiveActivity.java',
+     'app/src/leanback/java/com/fongmi/android/tv/ui/activity/VideoActivity.java',
+     'app/src/leanback/java/com/fongmi/android/tv/ui/activity/LiveActivity.java'].each { rel ->
+        def af = file(rel)
+        if (af.exists() && af.text.contains('private void onChoose()')) {
+            af.text = af.text.replace('private void onChoose()', 'public void onChoose()')
+            println "::warning::BASELINE patched ${rel} onChoose public"
+        }
+    }
+    patchInsert('app/src/main/java/com/fongmi/android/tv/ui/dialog/PlayerEngineDialog.java',
+            '    private static int getCurrentEngine(PlayerManager player) {',
+            '    public static void show(FragmentActivity activity, TextView view, PlayerManager player, CharSequence title) { show(activity, view, player); }\n\n',
+            'CharSequence title')
 
     file('.growth-baseline-applied').text = 'clevebitr/TV 5.5.6 9faef69 + Growth OS overlay\n'
     println '::warning::BASELINE switch applied: clevebitr/TV 5.5.6 9faef69'
