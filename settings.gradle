@@ -254,8 +254,26 @@ tasks.register('assembleMobileDebug') {
             ndk { abiFilters "armeabi-v7a" }
         }
 ''', '')
+        // Run #26: ubuntu-latest is now Ubuntu 26.04 (system Python 3.14),
+        // so Chaquopy cannot find a host Python 3.12 on PATH. The runner
+        // tool cache still carries 3.12; point buildPython at it.
+        def py312 = null
+        [System.getenv('AGENT_TOOLSDIRECTORY'), System.getenv('RUNNER_TOOL_CACHE'),
+         '/opt/hostedtoolcache'].findAll { it }.each { td ->
+            def base = new File(td, 'Python')
+            if (base.isDirectory()) {
+                base.listFiles().findAll { it.name.startsWith('3.12') }.sort { it.name }.each { v ->
+                    def cand = new File(v, 'x64/bin/python3.12')
+                    if (cand.exists()) py312 = cand.absolutePath
+                }
+            }
+        }
+        if (py312) {
+            cText = cText.replace('version = "3.12"',
+                    "version = \"3.12\"\n            buildPython \"${py312}\"")
+        }
         chaquoBuild.text = cText
-        println "::warning::BASELINE chaquo python312=${cText.contains('version = "3.12"')} arm64only=${!cText.contains('armeabi_v7a')}"
+        println "::warning::BASELINE chaquo python312=${cText.contains('version = "3.12"')} arm64only=${!cText.contains('armeabi_v7a')} buildPython=${py312}"
     }
     def appBuild2 = file('app/build.gradle')
     if (appBuild2.exists()) {
