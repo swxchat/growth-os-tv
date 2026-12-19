@@ -20,7 +20,7 @@ public class GrowthActivity extends Activity {
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);
         FrameLayout root=new FrameLayout(this);
-        web=new WebView(this);
+        web=new WebView(this); web.clearCache(true);
         WebSettings s=web.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
@@ -35,7 +35,7 @@ public class GrowthActivity extends Activity {
             @JavascriptInterface public void openPlayer(){runOnUiThread(()->startActivity(new Intent(GrowthActivity.this,HomeActivity.class)));}
             @JavascriptInterface public void openInApp(String url){openPlayer();}
             @JavascriptInterface public void openSim(String u){runOnUiThread(()->{
-                inSim=true; closeBtn.setVisibility(View.VISIBLE);
+                inSim=true; closeBtn.setVisibility(View.VISIBLE); closeBtn.bringToFront();
                 setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
                 web.loadUrl(u.startsWith("http")?u:"file:///android_asset/growth/"+u+"?yotta=false");
             });}
@@ -52,23 +52,23 @@ public class GrowthActivity extends Activity {
                 startActivity(Intent.createChooser(i,t));});}
         },"AndroidBridge");
         root.addView(web,new FrameLayout.LayoutParams(-1,-1));
-        closeBtn=new Button(this); closeBtn.setText("✕ 关闭");
+        closeBtn=new Button(this); closeBtn.setText("✕ 返回主页");
         closeBtn.setTextColor(Color.WHITE); closeBtn.setBackgroundColor(Color.rgb(229,57,53));
-        closeBtn.setTextSize(18); closeBtn.setVisibility(View.GONE);
+        closeBtn.setTextSize(18); closeBtn.setVisibility(View.VISIBLE); closeBtn.bringToFront();
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);
-        lp.topMargin=36; lp.rightMargin=24; root.addView(closeBtn,lp);
-        closeBtn.setOnClickListener(v->exitSim());
+        lp.topMargin=150; lp.rightMargin=24; root.addView(closeBtn,lp);
+        closeBtn.setOnClickListener(v->{ if(inSim) exitSim(); else web.evaluateJavascript("if(window.goHome)goHome()",null); });
         setContentView(root);
         web.loadUrl(HOME);
     }
     private void exitSim(){
-        inSim=false; closeBtn.setVisibility(View.GONE);
+        inSim=false; closeBtn.setVisibility(View.VISIBLE);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         web.loadUrl(HOME);
     }
     @Override public void onBackPressed(){
         if(inSim){exitSim();return;}
-        web.evaluateJavascript("(function(){var d=document.getElementById('detail');if(d&&d.open){d.close();return 'closed'}return 'none'})()",
+        web.evaluateJavascript("(function(){var d=document.getElementById('detail');if(d&&!d.hidden){closeDetail();return 'closed'}return 'none'})()",
             v->{ if(!"\"closed\"".equals(v)) runOnUiThread(()->{ if(web.canGoBack())web.goBack(); else finish(); }); });
     }
 }

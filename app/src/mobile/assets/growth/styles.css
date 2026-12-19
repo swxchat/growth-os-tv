@@ -71,3 +71,7 @@ body.locked #tabs button[data-tab="track"],body.locked #tabs button[data-tab="ar
 }
 
 #detail{padding-top:64px}dialog>button:first-child{position:fixed!important;top:14px;right:14px;z-index:9999;padding:14px 22px!important;font-size:18px;background:#e53935!important;color:#fff!important;border:none;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+
+#detail{position:fixed;inset:0;z-index:900;overflow-y:auto;background:#fff;padding:76px 20px 40px;box-sizing:border-box}
+#detail[hidden]{display:none}
+#detail>button:first-child{position:fixed;top:64px;right:14px;z-index:901}

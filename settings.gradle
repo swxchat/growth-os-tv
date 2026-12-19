@@ -396,6 +396,21 @@ def dump(obj, fp, *args, **kwargs):
             '    public static void show(FragmentActivity activity, TextView view, PlayerManager player, CharSequence title) { show(activity, view, player); }\n\n',
             'CharSequence title')
 
+    // drpy2 configs expect spider-jar globals (pdfh/pdfa/pd/joinUrl) that
+    // configs without a "spider" jar never provide; drpy2.min.js throws
+    // ReferenceError at load (pdfh) -> blank catalog/search. Provide them
+    // in the quickjs http.js prelude. Verified locally in Node with these
+    // globals: kids config home/category/search return data.
+    def httpJs=file('quickjs/src/main/assets/js/lib/http.js')
+    if(httpJs.exists() && !httpJs.text.contains('growthDrpyGlobals')){
+        httpJs.text += "\n// growthDrpyGlobals\n" +
+            "globalThis.joinUrl = function(a,b){ try { return new URL(b,a).href; } catch(e){ return b; } };\n" +
+            "globalThis.pdfh = function(){ return ''; };\n" +
+            "globalThis.pdfa = function(){ return []; };\n" +
+            "globalThis.pd = function(){ return ''; };\n"
+        println "::warning::BASELINE drpy globals injected"
+    }
+
     // Download PhET sims in CI (too large for push connector)
     def simNames=['forces-and-motion-basics','balloons-and-static-electricity','states-of-matter-basics','circuit-construction-kit-dc','energy-skate-park-basics','pendulum-lab','gravity-and-orbits','wave-on-a-string','bending-light','build-an-atom','density','balancing-act','color-vision','fractions-intro','make-a-ten']
     def simDir=file('app/src/mobile/assets/growth/sims'); simDir.mkdirs()
