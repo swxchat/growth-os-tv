@@ -106,7 +106,7 @@ window.showDetail = id => {
   const d = DATA.find(x => x.seed_id === id), q = d.quest;
   const mine = records.filter(r => r.seed_id === id);
   $("detail").innerHTML = `
-    <button onclick="closeDetail()" style="position:sticky;top:0;float:right;z-index:999;padding:12px 18px;font-size:17px;background:#e53935;color:#fff;border:none;border-radius:999px">✕ 关闭</button>
+    <button onclick="closeDetail()" class="closeBtn">✕ 关闭</button>
     <h2>${d.seed_id} ${d.name}</h2>
     <p><span class="tag">${d.category}</span><span class="tag">${d.age_range}</span><span class="tag">${q.duration_label}</span></p>
     <p><b>阶段：</b>${d.stage_note}</p><p><b>适合状态：</b>${(d.family_states||[]).map(s=>STATES[s]).join(" · ")}</p><p><b>兴趣触发：</b>${d.trigger}</p><p><b>开放问题：</b>${d.open_question}</p>
@@ -235,7 +235,7 @@ window.showPathway = pid => {
   const x = PATHS.find(p => p.pathway_id === pid); if (!x) return;
   const cur = pathProgress[pid] || 0;
   $("detail").innerHTML = `
-    <button onclick="closeDetail()" style="position:sticky;top:0;float:right;z-index:999;padding:12px 18px;font-size:17px;background:#e53935;color:#fff;border:none;border-radius:999px">✕ 关闭</button>
+    <button onclick="closeDetail()" class="closeBtn">✕ 关闭</button>
     <h2>🛤️ ${x.name}</h2><p><span class="tag">${x.category}</span></p>
     <p><b>进入信号：</b>${x.signal}</p>
     <p><b>入口种子：</b>${x.entry_seeds.map(id =>
@@ -339,7 +339,7 @@ window.showResource = rid => {
   const r = allRes().find(x => x.resource_id === rid); if (!r) return;
   const a = r.access[0];
   $("detail").innerHTML = `
-    <button onclick="closeDetail()" style="position:sticky;top:0;float:right;z-index:999;padding:12px 18px;font-size:17px;background:#e53935;color:#fff;border:none;border-radius:999px">✕ 关闭</button>
+    <button onclick="closeDetail()" class="closeBtn">✕ 关闭</button>
     <h2>📚 ${r.title}</h2>
     <p><span class="tag">${r.category}</span><span class="tag">${r.type}</span>
     <span class="tag">${r.age_min}-${r.age_max}岁</span><span class="tag peak">${priceLabel(a.price_type)}</span></p>
@@ -680,3 +680,30 @@ document.querySelectorAll("[data-tab=library],#tab-library,#library").forEach(e=
 window.openDetailOverlay=()=>{const d=document.getElementById('detail');d.hidden=false;d.scrollTop=0;};
 window.closeDetail=()=>{document.getElementById('detail').hidden=true;};
 window.goHome=()=>{const c=document.getElementById('simBox');if(c){c.hidden=true;c.innerHTML='';}if(window.AndroidBridge&&AndroidBridge.setLandscape)AndroidBridge.setLandscape(false);closeDetail();['pick','library','explore','path','track','archive'].forEach(k=>{const el=document.getElementById('tab-'+k);if(el){el.hidden=k!=='pick';el.style.display=k==='library'?'none':'';}});document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab==='pick'));try{localStorage.setItem('growth_last_tab','pick')}catch(e){}pool=null;render();window.scrollTo(0,0);};
+
+// build-46 UI: brand header hides on scroll down, shows near top
+(function(){var lastY=0;window.addEventListener('scroll',function(){var y=window.scrollY||0;var b=document.getElementById('brand');if(b){b.style.transform=(y>90&&y>lastY)?'translateY(-110%)':'translateY(0)';b.style.opacity=(y>90&&y>lastY)?'0':'1';}lastY=y;},{passive:true});})();
+
+// build-46 filter panel UI only: collapse + selected summary (no filter logic change)
+(function(){
+  var panel=document.getElementById("filterPanel"),toggle=document.getElementById("filterToggle"),sum=document.getElementById("filterSummary");
+  if(!panel||!toggle||!sum)return;
+  function refresh(){
+    var parts=[];
+    ["versions","stages","cats"].forEach(function(id){
+      var b=document.querySelector("#"+id+" button.active");
+      if(b&&!/^全部/.test(b.textContent.trim()))parts.push(b.textContent.trim());
+    });
+    document.querySelectorAll("#states button.active").forEach(function(b){parts.push(b.textContent.trim())});
+    sum.innerHTML=parts.length?parts.map(function(t){return '<span class="fsum">'+t+'</span>'}).join(""):'<span class="fsum none">全部种子</span>';
+  }
+  toggle.onclick=function(){
+    var open=panel.hidden;
+    panel.hidden=!open;
+    toggle.textContent=open?"收起 ▴":"筛选 ▾";
+  };
+  document.getElementById("filterBox").addEventListener("click",function(e){
+    if(e.target.tagName==="BUTTON"&&e.target!==toggle)setTimeout(refresh,0);
+  });
+  refresh();
+})();

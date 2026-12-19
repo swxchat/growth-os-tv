@@ -7,7 +7,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Growth OS">
 <link rel="apple-touch-icon" href="icon-192.png"></head>
-<body><div id="homeBar" onclick="goHome()" style="position:fixed;top:10px;right:10px;z-index:2147483647;background:#c62828;color:#ffffff;font-size:17px;font-weight:bold;padding:10px 16px;border-radius:999px;box-shadow:0 3px 10px rgba(0,0,0,.35)"><span style="font-size:19px;font-weight:900">X</span> 返回 <small style="font-size:11px;opacity:.85">build-44</small></div>
+<body>
+<header id="brand"><span class="brand-mark">🌱</span><span class="brand-name">Growth OS</span><span class="brand-sub">成长种子</span></header>
+<div id="homeBar" onclick="goHome()" title="返回主页">✕</div>
 <nav id="tabs">
 <button data-tab="pick" class="active">🌱 选卡</button>
 
@@ -18,11 +20,15 @@
 </nav>
 <main>
 <section id="tab-pick">
+<div id="filterBox">
+<div id="filterHead"><span id="filterSummary"></span><button id="filterToggle" type="button">筛选 ▾</button></div>
+<div id="filterPanel" hidden>
 <div class="frow"><span class="flabel">版本</span><nav id="versions"></nav></div>
 <div class="frow"><span class="flabel">年龄</span><nav id="stages"></nav></div>
 <p id="stageDesc"></p>
 <div class="frow"><span class="flabel">状态</span><nav id="states"></nav></div>
 <div class="frow"><span class="flabel">分类</span><nav id="cats"></nav></div>
+</div></div>
 <section class="toolbar">
 <input id="search" type="search" placeholder="搜索种子、任务、材料…">
 <select id="scene"><option value="">全部场景</option></select>
@@ -57,6 +63,7 @@
 <p>玩过并记录的卡会自动归档到这里，不再出现在选卡页。想再玩可以恢复。</p>
 <section id="archiveGrid"></section></section>
 </main>
+<footer id="ver">Growth OS · build-46</footer>
 <div id="detail" hidden></div>
 <script src="data.js"></script>
 <script>try{localStorage.removeItem("growth_bundle")}catch(e){}</script><script src="app.js"></script>
