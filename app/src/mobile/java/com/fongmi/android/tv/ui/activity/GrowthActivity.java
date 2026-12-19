@@ -52,7 +52,7 @@ public class GrowthActivity extends Activity {
                 startActivity(Intent.createChooser(i,t));});}
         },"AndroidBridge");
         FrameLayout.LayoutParams wp=new FrameLayout.LayoutParams(-1,-1); wp.topMargin=(int)(56*getResources().getDisplayMetrics().density); root.addView(web,wp);
-        closeBtn=new Button(this); closeBtn.setText("✕ 返回主页  ·  build-42");
+        closeBtn=new Button(this); closeBtn.setText("✕ 返回主页  ·  build-43");
         closeBtn.setTextColor(Color.WHITE); closeBtn.setBackgroundColor(Color.rgb(229,57,53));
         closeBtn.setTextSize(18); closeBtn.setVisibility(View.VISIBLE); closeBtn.bringToFront();
         float d=getResources().getDisplayMetrics().density;

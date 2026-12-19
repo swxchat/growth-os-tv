@@ -673,10 +673,10 @@ document.querySelectorAll("[data-tab=library],#tab-library,#library").forEach(e=
  el.innerHTML='<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">'+
   SIMS.map(s=>`<button style="padding:22px 8px;font-size:18px;border-radius:16px" onclick="openSim('sims/${s[0]}.html')">${s[1]}<br><small>${s[2]} · 离线</small></button>`).join("")+
   WEB.map(s=>`<button style="padding:22px 8px;font-size:18px;border-radius:16px" onclick="openSim('${s[0]}')">${s[1]}<br><small>${s[2]} · 联网</small></button>`).join("")+'</div>';
- window.openSim=u=>{ if(window.AndroidBridge&&AndroidBridge.openSim) AndroidBridge.openSim(u); else location.href=u; };
+ window.openSim=u=>{ let c=document.getElementById('simBox'); if(!c){c=document.createElement('div');c.id='simBox';c.style.cssText='position:fixed;left:0;right:0;bottom:0;top:56px;z-index:2147483646;background:#000';document.body.appendChild(c);} c.innerHTML='<iframe src="'+u+'" style="width:100%;height:100%;border:0" allowfullscreen></iframe>'; c.hidden=false; if(window.AndroidBridge&&AndroidBridge.setLandscape)AndroidBridge.setLandscape(true); };
 })();
 
 // detail overlay (div, not <dialog> top-layer)
 window.showDetail=()=>{const d=document.getElementById('detail');d.hidden=false;d.scrollTop=0;};
 window.closeDetail=()=>{document.getElementById('detail').hidden=true;};
-window.goHome=()=>{closeDetail();document.querySelector('[data-tab="pick"]').click();window.scrollTo(0,0);};
+window.goHome=()=>{const c=document.getElementById('simBox');if(c){c.hidden=true;c.innerHTML='';}if(window.AndroidBridge&&AndroidBridge.setLandscape)AndroidBridge.setLandscape(false);closeDetail();document.querySelector('[data-tab="pick"]').click();window.scrollTo(0,0);};
