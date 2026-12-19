@@ -51,12 +51,13 @@ public class GrowthActivity extends Activity {
                 Intent i=new Intent(Intent.ACTION_SEND); i.setType("text/plain"); i.putExtra(Intent.EXTRA_TEXT,x);
                 startActivity(Intent.createChooser(i,t));});}
         },"AndroidBridge");
-        root.addView(web,new FrameLayout.LayoutParams(-1,-1));
-        closeBtn=new Button(this); closeBtn.setText("✕ 返回主页");
+        FrameLayout.LayoutParams wp=new FrameLayout.LayoutParams(-1,-1); wp.topMargin=(int)(56*getResources().getDisplayMetrics().density); root.addView(web,wp);
+        closeBtn=new Button(this); closeBtn.setText("✕ 返回主页  ·  build-42");
         closeBtn.setTextColor(Color.WHITE); closeBtn.setBackgroundColor(Color.rgb(229,57,53));
         closeBtn.setTextSize(18); closeBtn.setVisibility(View.VISIBLE); closeBtn.bringToFront();
-        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);
-        lp.topMargin=150; lp.rightMargin=24; root.addView(closeBtn,lp);
+        float d=getResources().getDisplayMetrics().density;
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,(int)(56*d),Gravity.TOP);
+        lp.topMargin=0; root.addView(closeBtn,lp); closeBtn.setElevation(99f); closeBtn.bringToFront();
         closeBtn.setOnClickListener(v->{ if(inSim) exitSim(); else web.evaluateJavascript("if(window.goHome)goHome()",null); });
         setContentView(root);
         web.loadUrl(HOME);
