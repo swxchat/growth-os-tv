@@ -33,7 +33,7 @@ dialog li{margin:6px 0}.log{margin-top:36px;background:#fff;border-radius:16px;p
 #states{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px}
 #states button{background:#fff;color:#345;border-color:#cbd5c0;font-size:14px;padding:8px 10px}
 #states button.active{background:#7a5ba6;color:#fff;border-color:#7a5ba6}
-#tabs{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:6px 12px;position:sticky;top:48px;background:#f6f8f3;z-index:5}
+#tabs{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:6px 12px;position:sticky;top:0;background:#f6f8f3;z-index:5}
 #tabs button{background:#fff;color:#345;border-color:#cbd5c0}
 #tabs button.active{background:#3d7a3a;color:#fff;border-color:#3d7a3a}
 .frow{display:flex;align-items:flex-start;gap:8px;margin:6px 0}
@@ -72,6 +72,6 @@ body.locked #tabs button[data-tab="track"],body.locked #tabs button[data-tab="ar
 
 #detail{padding-top:64px}dialog>button:first-child{position:fixed!important;top:14px;right:14px;z-index:9999;padding:14px 22px!important;font-size:18px;background:#e53935!important;color:#fff!important;border:none;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
 
-#detail{position:fixed;inset:0;z-index:900;overflow-y:auto;background:#fff;padding:60px 20px 40px;box-sizing:border-box}
+#detail{position:fixed;inset:0;z-index:900;overflow-y:auto;background:#fff;padding:64px 20px 40px;box-sizing:border-box}
 #detail[hidden]{display:none}
 #detail>button:first-child{position:fixed;top:56px;right:14px;z-index:901}
