@@ -1,8 +1,8 @@
 const DATA = window.GROWTH_DATA || [];
 let cat = "", favOnly = false, pool = null, stage = "4-5", version = "all";
 // 已归档: 玩过并记录的卡移出选卡页; 旧记录自动迁移归档
-const archived = new Set(JSON.parse(localStorage.getItem("growth_archived") || "null")
-  || [...new Set(JSON.parse(localStorage.getItem("growth_records") || "[]").map(r => r.seed_id))]);
+const _sj=(k,d)=>{try{return JSON.parse(localStorage.getItem(k)||"null")??d}catch(e){return d}};
+const archived = new Set(_sj("growth_archived",null) || [...new Set(_sj("growth_records",[]).map(r => r.seed_id))]);
 const saveArchived = () => localStorage.setItem("growth_archived", JSON.stringify([...archived]));
 const STATES = {low_energy:"🛋️ 家长低能量",five_min:"⏱️ 只有5分钟",rainy:"🌧️ 雨天室内",no_materials:"🎒 没材料",no_mess:"🧹 不想收拾",bedtime:"🌙 睡前安静",burn_energy:"🏃 孩子放电",grandparent:"👵 祖辈带娃",sibling:"👧👦 二胎/多人",small_space:"🏠 小空间"};
 const activeStates = new Set();
@@ -10,9 +10,9 @@ const stateOK = d => [...activeStates].every(s => (d.family_states||[]).includes
 const STAGES = {"4-5":"🌱 4–5岁 启蒙体验","6-7":"🎨 6–7岁 自主表达","8-9":"🔍 8–9岁 独立探究","10-12":"🚀 10–12岁 项目创造"};
 const STAGE_DESC = {"4-5":"感官、模仿、想象、短时游戏，不依赖识字","6-7":"理解简单规则、初步规划、开始识字、重视同伴","8-9":"提出假设并验证、记录整理、合作完成复杂任务","10-12":"自主研究、设计迭代、解决真实问题"};
 const CAT_ICON = {"讲述与表达":"🗣️","想象与创造":"🎨","探索与发现":"🔍","建造与实践":"🔨","关系与连接":"🤝","爱与守护":"💚"};
-const favs = new Set(JSON.parse(localStorage.getItem("growth_favs") || "[]"));
+const favs = new Set(_sj("growth_favs",[]));
 // 跟踪记录: {date, seed_id, reaction, signals[], note}
-let records = JSON.parse(localStorage.getItem("growth_records") || "[]");
+let records = _sj("growth_records",[]);
 const $ = id => document.getElementById(id);
 const REACTIONS = ["😍 超喜欢", "🙂 喜欢", "😐 一般", "🙅 不想玩"];
 const SIGNALS = ["主动选择", "提了问题", "自己改玩法", "还想再玩", "带到生活里"];
@@ -131,7 +131,7 @@ window.showDetail = id => {
     <input id="recNote" placeholder="一句话记录：孩子说了什么、问了什么…" style="width:100%;margin:8px 0">
     <button onclick="saveRecord('${d.seed_id}')">保存记录</button>
     ${mine.length ? `<p>这张卡已记录 ${mine.length} 次，最近一次：${mine[0].date} ${mine[0].reaction}</p>` : ""}`;
-  showDetail();
+  openDetailOverlay();
 };
 let pickedReaction = "";
 window.pickReaction = btn => {
@@ -247,7 +247,7 @@ window.showPathway = pid => {
     <p><small>每级可停可退，停下不算失败，兴趣转移是正常发展。</small></p>
     ${cur < 4 ? `<button onclick="advancePath('${pid}')">完成第${cur+1}级，进入下一级</button>` : "<p>🎉 四级已走完，可以自由发展或换一条路径。</p>"}
     ${cur > 0 ? `<button onclick="resetPath('${pid}')">重置进度</button>` : ""}`;
-  showDetail();
+  openDetailOverlay();
 };
 window.advancePath = pid => {
   pathProgress[pid] = Math.min(4, (pathProgress[pid] || 0) + 1);
@@ -356,7 +356,7 @@ window.showResource = rid => {
     <h4>标记状态</h4>
     ${["⭐收藏","👀想看","✅看过","🔁想再看","🚫不适合"].map(s =>
       `<button class="chip ${resStatus[rid]===s?"active":""}" onclick="setResStatus('${rid}','${s}')">${s}</button>`).join("")}`;
-  showDetail();
+  openDetailOverlay();
 };
 window.setResStatus = (rid, s) => {
   resStatus[rid] = resStatus[rid] === s ? "" : s;
@@ -539,7 +539,7 @@ $("updateBtn").onclick = () => checkContentUpdate(true);
 // 恢复上次页签(从资源返回时回到资源库)
 (function(){
   const last = localStorage.getItem("growth_last_tab");
-  if (last === "library") {
+  if (last && last !== "library" && document.querySelector('[data-tab="'+last+'"]')) {
     document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("active", b.dataset.tab===last));
     ["pick","library","explore","path","track","archive"].forEach(x=>{
       const el=document.getElementById("tab-"+x); if(el){ el.hidden = x!==last; el.style.display=""; }
@@ -673,10 +673,10 @@ document.querySelectorAll("[data-tab=library],#tab-library,#library").forEach(e=
  el.innerHTML='<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">'+
   SIMS.map(s=>`<button style="padding:22px 8px;font-size:18px;border-radius:16px" onclick="openSim('sims/${s[0]}.html')">${s[1]}<br><small>${s[2]} · 离线</small></button>`).join("")+
   WEB.map(s=>`<button style="padding:22px 8px;font-size:18px;border-radius:16px" onclick="openSim('${s[0]}')">${s[1]}<br><small>${s[2]} · 联网</small></button>`).join("")+'</div>';
- window.openSim=u=>{ let c=document.getElementById('simBox'); if(!c){c=document.createElement('div');c.id='simBox';c.style.cssText='position:fixed;left:0;right:0;bottom:0;top:56px;z-index:2147483646;background:#000';document.body.appendChild(c);} c.innerHTML='<iframe src="'+u+'" style="width:100%;height:100%;border:0" allowfullscreen></iframe>'; c.hidden=false; if(window.AndroidBridge&&AndroidBridge.setLandscape)AndroidBridge.setLandscape(true); };
+ window.openSim=u=>{ let c=document.getElementById('simBox'); if(!c){c=document.createElement('div');c.id='simBox';c.style.cssText='position:fixed;left:0;right:0;bottom:0;top:48px;z-index:2147483646;background:#000';document.body.appendChild(c);} c.innerHTML='<iframe src="'+u+'" style="width:100%;height:100%;border:0" allowfullscreen></iframe>'; c.hidden=false; if(window.AndroidBridge&&AndroidBridge.setLandscape)AndroidBridge.setLandscape(true); };
 })();
 
 // detail overlay (div, not <dialog> top-layer)
-window.showDetail=()=>{const d=document.getElementById('detail');d.hidden=false;d.scrollTop=0;};
+window.openDetailOverlay=()=>{const d=document.getElementById('detail');d.hidden=false;d.scrollTop=0;};
 window.closeDetail=()=>{document.getElementById('detail').hidden=true;};
-window.goHome=()=>{const c=document.getElementById('simBox');if(c){c.hidden=true;c.innerHTML='';}if(window.AndroidBridge&&AndroidBridge.setLandscape)AndroidBridge.setLandscape(false);closeDetail();document.querySelector('[data-tab="pick"]').click();window.scrollTo(0,0);};
+window.goHome=()=>{const c=document.getElementById('simBox');if(c){c.hidden=true;c.innerHTML='';}if(window.AndroidBridge&&AndroidBridge.setLandscape)AndroidBridge.setLandscape(false);closeDetail();['pick','library','explore','path','track','archive'].forEach(k=>{const el=document.getElementById('tab-'+k);if(el){el.hidden=k!=='pick';el.style.display=k==='library'?'none':'';}});document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab==='pick'));try{localStorage.setItem('growth_last_tab','pick')}catch(e){}pool=null;render();window.scrollTo(0,0);};

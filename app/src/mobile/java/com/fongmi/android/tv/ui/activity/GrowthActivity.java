@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.Window;
 import android.view.View;
 import android.webkit.*;
 import android.widget.Button;
@@ -19,6 +20,8 @@ public class GrowthActivity extends Activity {
     }
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        if(getActionBar()!=null)getActionBar().hide();
         FrameLayout root=new FrameLayout(this);
         web=new WebView(this); web.clearCache(true);
         WebSettings s=web.getSettings();
@@ -51,12 +54,12 @@ public class GrowthActivity extends Activity {
                 Intent i=new Intent(Intent.ACTION_SEND); i.setType("text/plain"); i.putExtra(Intent.EXTRA_TEXT,x);
                 startActivity(Intent.createChooser(i,t));});}
         },"AndroidBridge");
-        FrameLayout.LayoutParams wp=new FrameLayout.LayoutParams(-1,-1); wp.topMargin=(int)(56*getResources().getDisplayMetrics().density); root.addView(web,wp);
-        closeBtn=new Button(this); closeBtn.setText("✕ 返回主页  ·  build-43");
+        FrameLayout.LayoutParams wp=new FrameLayout.LayoutParams(-1,-1); root.addView(web,wp);
+        closeBtn=new Button(this); closeBtn.setText("X 返回主页  ·  build-44");
         closeBtn.setTextColor(Color.WHITE); closeBtn.setBackgroundColor(Color.rgb(229,57,53));
-        closeBtn.setTextSize(18); closeBtn.setVisibility(View.VISIBLE); closeBtn.bringToFront();
+        closeBtn.setTextSize(18); closeBtn.setVisibility(View.GONE); closeBtn.bringToFront();
         float d=getResources().getDisplayMetrics().density;
-        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,(int)(56*d),Gravity.TOP);
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,0,Gravity.TOP);
         lp.topMargin=0; root.addView(closeBtn,lp); closeBtn.setElevation(99f); closeBtn.bringToFront();
         closeBtn.setOnClickListener(v->{ if(inSim) exitSim(); else web.evaluateJavascript("if(window.goHome)goHome()",null); });
         setContentView(root);
