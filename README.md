@@ -1,24 +1,14 @@
-# 影視TV
+# Growth OS · iPhone 版（PWA）
 
-Android TV、手機、平板都能用，支援本地檔案與網址播放。
+无 Mac、无苹果开发者账号，做不了可直接安装的 .ipa。这是可添加到 iPhone 主屏幕的 PWA：全屏打开、离线可用种子卡。
 
-[使用指南](https://fongmi.github.io/TV) · [討論群組](https://t.me/fongmi_official)
+## 安装（iPhone）
+1. 用 Safari 打开部署链接（GitHub Pages 地址）。
+2. 点底部「分享」按钮 →「添加到主屏幕」→「添加」。
+3. 桌面出现小绿芽图标，点开即全屏使用。首次打开需联网，之后种子卡/界面离线可用。
 
-## 主要功能
-
-- **瀏覽**：分類篩選、跨站搜尋、收藏、播放記錄與無痕模式。
-- **播放**：倍速、字幕、彈幕、片段跳過、畫中畫與背景音訊。
-- **直播**：分組選台、節目表、頻道收藏與線路切換。
-- **操作**：電視遙控器、手機手勢、DLNA 投放與接收。
-- **互通**：網頁遙控、檔案傳輸、記錄同步與 Android Auto。
-
-爬蟲開發說明與 Java、Python、QuickJS 範例見 [CatVodSpider](https://github.com/FongMi/CatVodSpider)。
-
-## Star History
-
-<a href="https://www.star-history.com/?repos=FongMi%2FTV&amp;type=date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=FongMi/TV&amp;type=date&amp;theme=dark" />
-    <img alt="FongMi/TV Star History" src="https://api.star-history.com/chart?repos=FongMi/TV&amp;type=date" />
-  </picture>
-</a>
+## 与安卓版差异
+- 种子 184 / 筛选 / 跟踪 / 归档 / 深度路径：与安卓 build-48 一致，数据存本机浏览器。
+- 动手探索 27 个 PhET + 4 个 Google 实验：联网打开（安卓为离线包），需网络。
+- 没有 FongMi 播放器内核：资源页 200 项，4 项官方预置可在页内 iframe 播放，其余打开官方链接/搜索页（会跳到浏览器/App）。
+- 无儿童锁定（iOS 网页做不到），孩子用时建议开 iOS「引导式访问」。
