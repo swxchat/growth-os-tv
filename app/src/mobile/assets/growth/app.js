@@ -17,7 +17,7 @@ const $ = id => document.getElementById(id);
 const REACTIONS = ["😍 超喜欢", "🙂 喜欢", "😐 一般", "🙅 不想玩"];
 const SIGNALS = ["主动选择", "提了问题", "自己改玩法", "还想再玩", "带到生活里"];
 
-$("versions").innerHTML = [["all","全部"],["general","🏙️ 通用版100"],["rural","🌾 乡镇农村版24"]]
+$("versions").innerHTML = [["all","全部"],["general","🏙️ 通用版160"],["rural","🌾 乡镇农村版24"]]
   .map(([k,v]) => `<button data-ver="${k}" class="${k==="all"?"active":""}">${v}</button>`).join("");
 $("versions").onclick = e => {
   if (e.target.tagName !== "BUTTON") return;
@@ -31,6 +31,9 @@ $("tabs").onclick = e => {
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
   ["pick","library","explore","path","track","archive"].forEach(k => { const el=$("tab-"+k); el.hidden = k !== tab; el.style.display=""; });
   if (tab === "archive") renderArchive();
+  if (tab === "track") renderStats();
+  if (tab === "path") renderPaths();
+  if (tab === "library") ensureResources(()=>renderRes());
 };
 const cats = ["", ...new Set(DATA.map(d => d.category))];
 $("cats").innerHTML = cats.map(c =>
@@ -91,10 +94,21 @@ function filtered() {
     (!favOnly || favs.has(d.seed_id)) &&
     (!q || JSON.stringify(d).includes(q)));
 }
+let _renderToken=0;
+function cardHTML(d){return `
+    <article class="card" onclick="showDetail('${d.seed_id}')">
+      <span class="tag">${d.seed_id}</span><span class="tag">${d.category}</span>${d.version==="rural"?'<span class="tag peak">🌾农村版</span>':""}<span class="tag">${d.scene}</span>${d.stage_peak===stage?'<span class="tag peak">⭐本阶段最适合</span>':""}
+      <h3>${d.name}</h3><p>任务：${d.quest.name} · 约${d.quest.duration_minutes}分钟</p>
+      <p>${d.trigger}</p>
+      <p>${favs.has(d.seed_id) ? "⭐ 已收藏 " : ""}${playCount(d.seed_id) ? `✅ 玩过${playCount(d.seed_id)}次` : ""}</p>
+    </article>`;}
 function render() {
-  const list = filtered();
+  const list = filtered(); const token=++_renderToken;
   if (!pool) $("count").textContent = `共 ${list.length} 个种子` + (activeStates.size ? `（已按 ${[...activeStates].map(s=>STATES[s]).join(" + ")} 筛选）` : "");
-  $("grid").innerHTML = list.map(d => `
+  const FIRST=24;
+  $("grid").innerHTML = list.slice(0,FIRST).map(cardHTML).join("") || "<p>这个状态组合下没有种子，试试去掉一个状态筛选。</p>";
+  if(list.length>FIRST){let i=FIRST;const step=()=>{if(token!==_renderToken)return;$("grid").insertAdjacentHTML("beforeend",list.slice(i,i+36).map(cardHTML).join(""));i+=36;if(i<list.length)(window.requestIdleCallback||setTimeout)(step,50);};(window.requestIdleCallback||setTimeout)(step,50);}
+  if(false) $("grid").innerHTML = list.map(d => `
     <article class="card" onclick="showDetail('${d.seed_id}')">
       <span class="tag">${d.seed_id}</span><span class="tag">${d.category}</span>${d.version==="rural"?'<span class="tag peak">🌾农村版</span>':""}<span class="tag">${d.scene}</span>${d.stage_peak===stage?'<span class="tag peak">⭐本阶段最适合</span>':""}
       <h3>${d.name}</h3><p>任务：${d.quest.name} · 约${d.quest.duration_minutes}分钟</p>
@@ -106,7 +120,6 @@ window.showDetail = id => {
   const d = DATA.find(x => x.seed_id === id), q = d.quest;
   const mine = records.filter(r => r.seed_id === id);
   $("detail").innerHTML = `
-    <button onclick="closeDetail()" class="closeBtn">✕ 关闭</button>
     <h2>${d.seed_id} ${d.name}</h2>
     <p><span class="tag">${d.category}</span><span class="tag">${d.age_range}</span><span class="tag">${q.duration_label}</span></p>
     <p><b>阶段：</b>${d.stage_note}</p><p><b>适合状态：</b>${(d.family_states||[]).map(s=>STATES[s]).join(" · ")}</p><p><b>兴趣触发：</b>${d.trigger}</p><p><b>开放问题：</b>${d.open_question}</p>
@@ -145,7 +158,7 @@ window.saveRecord = id => {
     reaction: pickedReaction, signals, note: $("recNote").value.trim() });
   localStorage.setItem("growth_records", JSON.stringify(records));
   archived.add(id); saveArchived();
-  pickedReaction = ""; closeDetail(); render(); renderStats(); renderPaths();
+  pickedReaction = ""; closeDetail(); render(); renderPaths();
   alert("已记录并归档 🗂️ 这张卡已移出选卡页，在「已归档」里能找到和恢复。");
 };
 window.toggleFav = id => {
@@ -187,7 +200,7 @@ function renderStats() {
 }
 window.delRecord = i => {
   records.splice(i, 1); localStorage.setItem("growth_records", JSON.stringify(records));
-  render(); renderStats();
+  render();
 };
 // ---------- 备份导出/导入 ----------
 window.exportBackup = () => {
@@ -207,11 +220,11 @@ window.importBackup = input => {
       (data.archived || []).forEach(x => archived.add(x)); saveArchived(); renderArchive();
       localStorage.setItem("growth_records", JSON.stringify(records));
       localStorage.setItem("growth_favs", JSON.stringify([...favs]));
-      render(); renderStats(); alert("导入成功 🌱");
+      render(); alert("导入成功 🌱");
     } catch (e) { alert("文件格式不对，导入失败"); }
   });
 };
-render(); renderStats();
+render();
 
 // ---------- 深度路径 ----------
 const PATHS = window.GROWTH_PATHWAYS || [];
@@ -235,7 +248,6 @@ window.showPathway = pid => {
   const x = PATHS.find(p => p.pathway_id === pid); if (!x) return;
   const cur = pathProgress[pid] || 0;
   $("detail").innerHTML = `
-    <button onclick="closeDetail()" class="closeBtn">✕ 关闭</button>
     <h2>🛤️ ${x.name}</h2><p><span class="tag">${x.category}</span></p>
     <p><b>进入信号：</b>${x.signal}</p>
     <p><b>入口种子：</b>${x.entry_seeds.map(id =>
@@ -259,7 +271,6 @@ window.resetPath = pid => {
   localStorage.setItem("growth_path_progress", JSON.stringify(pathProgress));
   renderPaths(); showPathway(pid);
 };
-renderPaths();
 
 // ---------- 归档 ----------
 function renderArchive() {
@@ -339,7 +350,6 @@ window.showResource = rid => {
   const r = allRes().find(x => x.resource_id === rid); if (!r) return;
   const a = r.access[0];
   $("detail").innerHTML = `
-    <button onclick="closeDetail()" class="closeBtn">✕ 关闭</button>
     <h2>📚 ${r.title}</h2>
     <p><span class="tag">${r.category}</span><span class="tag">${r.type}</span>
     <span class="tag">${r.age_min}-${r.age_max}岁</span><span class="tag peak">${priceLabel(a.price_type)}</span></p>
@@ -377,7 +387,6 @@ window.addCustomResource = () => {
   $("custTitle").value = ""; $("custUrl").value = ""; renderRes();
   alert("已添加 🌱 在资源库最前面能看到。");
 };
-renderRes();
 
 // ---------- 安全播放 v2.1: 不让孩子离开App ----------
 // embeds 已在资源库段提前声明
@@ -456,7 +465,6 @@ renderRes = function() {
       "<p>还没有能在App里看的资源。家长先关掉锁定，打开一个资源找到官方视频，把链接粘贴保存，之后孩子就能在这里安全观看。</p>";
   }
 };
-renderRes();
 
 // ---------- 远程内容更新 v2.4: Gitee主源 -> jsDelivr -> GitHub raw ----------
 function contentUrls(file) {
@@ -594,7 +602,7 @@ window.searchAndPlay = (r, kw) => {
   const old=document.getElementById("playerOverlay"); if(old) old.remove();
   const div=document.createElement("div"); div.id="playerOverlay"; div.style.height="100dvh";
   div.innerHTML=`<div class="player-head"><b>🔍 ${r.title}</b>
-    <button onclick="document.getElementById('playerOverlay').remove()">✕ 关闭</button></div>
+    <span></span></div>
     <div id="searchResults" style="overflow:auto;padding:8px">正在查找可播放的视频…</div>`;
   document.body.appendChild(div);
   setTimeout(()=>{
@@ -667,7 +675,7 @@ document.querySelectorAll("[data-tab=library],#tab-library,#library").forEach(e=
 
 // 动手探索
 (function(){
- const SIMS=[["balloons-and-static-electricity","🎈 气球与静电","4岁+"],["color-vision","🌈 颜色视觉","4岁+"],["energy-skate-park-basics","🛹 能量滑板","5岁+"],["forces-and-motion-basics","🧲 力与运动","5岁+"],["states-of-matter-basics","🧊 物质三态","5岁+"],["wave-on-a-string","〰️ 绳子上的波","5岁+"],["balancing-act","⚖️ 平衡实验","5岁+"],["make-a-ten","🔟 凑十法","5岁+"],["circuit-construction-kit-dc","💡 电路搭建","6岁+"],["pendulum-lab","🕰️ 单摆实验室","6岁+"],["gravity-and-orbits","🪐 引力与轨道","6岁+"],["density","🚢 密度沉浮","6岁+"],["fractions-intro","🍰 分数入门","6岁+"],["bending-light","🔦 光的折射","7岁+"],["build-an-atom","⚛️ 搭建原子","7岁+"]];
+ const SIMS=[["balloons-and-static-electricity","🎈 气球与静电","4岁+"],["color-vision","🌈 颜色视觉","4岁+"],["energy-skate-park-basics","🛹 能量滑板","5岁+"],["forces-and-motion-basics","🧲 力与运动","5岁+"],["states-of-matter-basics","🧊 物质三态","5岁+"],["wave-on-a-string","〰️ 绳子上的波","5岁+"],["balancing-act","⚖️ 平衡实验","5岁+"],["make-a-ten","🔟 凑十法","5岁+"],["circuit-construction-kit-dc","💡 电路搭建","6岁+"],["pendulum-lab","🕰️ 单摆实验室","6岁+"],["gravity-and-orbits","🪐 引力与轨道","6岁+"],["density","🚢 密度沉浮","6岁+"],["fractions-intro","🍰 分数入门","6岁+"],["bending-light","🔦 光的折射","7岁+"],["build-an-atom","⚛️ 搭建原子","7岁+"],["charges-and-fields","⚡ 电荷与电场","6岁+"],["fraction-matcher","🍕 分数配对","6岁+"],["build-a-fraction","🧩 拼分数","6岁+"],["friction","🔥 摩擦生热","6岁+"],["geometric-optics-basics","🔍 透镜成像","7岁+"],["hookes-law","🪀 弹簧拉力","6岁+"],["ratio-and-proportion","⚖️ 比例天平","7岁+"],["ph-scale-basics","🧪 酸碱度","7岁+"],["number-compare","🔢 比大小","4岁+"],["concentration","🥤 浓度调配","7岁+"],["molecule-shapes-basics","🔺 分子形状","7岁+"],["gravity-force-lab-basics","🌍 万有引力","6岁+"]];
  const WEB=[["https://musiclab.chromeexperiments.com","🎵 音乐实验室","4岁+"],["https://artsandculture.google.com/experiment/blob-opera","🎤 Blob Opera","4岁+"],["https://quickdraw.withgoogle.com","✏️ 你画我猜AI","5岁+"],["https://www.autodraw.com","🖍️ AutoDraw","5岁+"]];
  const el=document.getElementById("sims"); if(!el) return;
  el.innerHTML='<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">'+
@@ -679,7 +687,7 @@ document.querySelectorAll("[data-tab=library],#tab-library,#library").forEach(e=
 // detail overlay (div, not <dialog> top-layer)
 window.openDetailOverlay=()=>{const d=document.getElementById('detail');d.hidden=false;d.scrollTop=0;};
 window.closeDetail=()=>{document.getElementById('detail').hidden=true;};
-window.goHome=()=>{const c=document.getElementById('simBox');if(c){c.hidden=true;c.innerHTML='';}if(window.AndroidBridge&&AndroidBridge.setLandscape)AndroidBridge.setLandscape(false);closeDetail();['pick','library','explore','path','track','archive'].forEach(k=>{const el=document.getElementById('tab-'+k);if(el){el.hidden=k!=='pick';el.style.display=k==='library'?'none':'';}});document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab==='pick'));try{localStorage.setItem('growth_last_tab','pick')}catch(e){}pool=null;render();window.scrollTo(0,0);};
+window.goHome=()=>{const po=document.getElementById('playerOverlay');if(po)po.remove();const c=document.getElementById('simBox');if(c){c.hidden=true;c.innerHTML='';}if(window.AndroidBridge&&AndroidBridge.setLandscape)AndroidBridge.setLandscape(false);closeDetail();['pick','library','explore','path','track','archive'].forEach(k=>{const el=document.getElementById('tab-'+k);if(el){el.hidden=k!=='pick';el.style.display=k==='library'?'none':'';}});document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab==='pick'));try{localStorage.setItem('growth_last_tab','pick')}catch(e){}pool=null;render();window.scrollTo(0,0);};
 
 // build-46 UI: brand header hides on scroll down, shows near top
 (function(){var lastY=0;window.addEventListener('scroll',function(){var y=window.scrollY||0;var b=document.getElementById('brand');if(b){b.style.transform=(y>90&&y>lastY)?'translateY(-110%)':'translateY(0)';b.style.opacity=(y>90&&y>lastY)?'0':'1';}lastY=y;},{passive:true});})();
@@ -707,3 +715,8 @@ window.goHome=()=>{const c=document.getElementById('simBox');if(c){c.hidden=true
   });
   refresh();
 })();
+
+// build-47 lazy load: resources + extra seeds after first paint
+let _resLoaded=false,_resCbs=[];
+window.ensureResources=function(cb){if(_resLoaded){cb&&cb();return;}if(cb)_resCbs.push(cb);if(window._resLoading)return;window._resLoading=true;var s=document.createElement('script');s.src='resources.js';s.onload=function(){_resLoaded=true;RES=window.GROWTH_RESOURCES||[];var c=document.getElementById('resCats');if(c&&!c.children.length){c.innerHTML=["",...new Set(RES.map(r=>r.category))].map(x=>`<button data-rcat="${x}" class="${x===""?"active":""}">${x||"全部分类"}</button>`).join("");}_resCbs.forEach(f=>f());_resCbs=[];};document.head.appendChild(s);};
+(function(){var load=function(){ensureResources();var s=document.createElement('script');s.src='seeds_extra.js';s.onload=function(){if(window.GROWTH_EXTRA&&window.GROWTH_EXTRA.length){DATA.push(...window.GROWTH_EXTRA);pool=null;render();}};document.head.appendChild(s);};if(window.requestIdleCallback)requestIdleCallback(load,{timeout:2500});else setTimeout(load,800);})();

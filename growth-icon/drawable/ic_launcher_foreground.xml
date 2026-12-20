@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Growth OS: upright sprout, two leaves pointing up, straight stem.
+     Adaptive-icon foreground (108dp canvas, artwork inside 66dp safe zone).
+     Drop-in replacement for app/src/main/res/drawable/ic_launcher_foreground.xml -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- sun -->
+    <path
+        android:fillColor="#FFF1B4"
+        android:pathData="M74,25a7,7 0 1,0 0.001,0z" />
+    <!-- soil mound -->
+    <path
+        android:fillColor="#8D6E63"
+        android:pathData="M32,86C38,80 70,80 76,86C70,91 38,91 32,86z" />
+    <!-- stem: straight vertical -->
+    <path
+        android:fillColor="#2E7D32"
+        android:pathData="M52,86L52,54a2,2 0 0 1 4,0L56,86a2,2 0 0 1 -4,0z" />
+    <!-- left leaf, tip up-left -->
+    <path
+        android:fillColor="#38A047"
+        android:pathData="M54,57C42,57 31,45 32,25C45,28 54,41 54,57z" />
+    <!-- right leaf, tip up-right -->
+    <path
+        android:fillColor="#66BB6A"
+        android:pathData="M54,57C66,57 77,45 76,25C63,28 54,41 54,57z" />
+    <!-- leaf veins -->
+    <path
+        android:pathData="M53,54L36,30"
+        android:strokeColor="#E8F5E9"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M55,54L72,30"
+        android:strokeColor="#E8F5E9"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round" />
+    <!-- bud -->
+    <path
+        android:fillColor="#2E7D32"
+        android:pathData="M54,51a3.2,3.2 0 1,0 0.001,0z" />
+</vector>

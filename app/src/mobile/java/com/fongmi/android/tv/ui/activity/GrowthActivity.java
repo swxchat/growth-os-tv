@@ -23,11 +23,11 @@ public class GrowthActivity extends Activity {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         if(getActionBar()!=null)getActionBar().hide();
         FrameLayout root=new FrameLayout(this);
-        web=new WebView(this); web.clearCache(true);
+        web=new WebView(this);
         WebSettings s=web.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
-        s.setAllowFileAccess(true);
+        s.setAllowFileAccess(true); s.setCacheMode(WebSettings.LOAD_DEFAULT); s.setLoadsImagesAutomatically(true);
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
                 String u=r.getUrl().toString();
@@ -38,7 +38,7 @@ public class GrowthActivity extends Activity {
             @JavascriptInterface public void openPlayer(){runOnUiThread(()->startActivity(new Intent(GrowthActivity.this,HomeActivity.class)));}
             @JavascriptInterface public void openInApp(String url){openPlayer();}
             @JavascriptInterface public void openSim(String u){runOnUiThread(()->{
-                inSim=true; closeBtn.setVisibility(View.VISIBLE); closeBtn.bringToFront();
+                inSim=true;
                 setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
                 web.loadUrl(u.startsWith("http")?u:"file:///android_asset/growth/"+u+"?yotta=false");
             });}
@@ -55,18 +55,11 @@ public class GrowthActivity extends Activity {
                 startActivity(Intent.createChooser(i,t));});}
         },"AndroidBridge");
         FrameLayout.LayoutParams wp=new FrameLayout.LayoutParams(-1,-1); root.addView(web,wp);
-        closeBtn=new Button(this); closeBtn.setText("X 返回主页  ·  build-44");
-        closeBtn.setTextColor(Color.WHITE); closeBtn.setBackgroundColor(Color.rgb(229,57,53));
-        closeBtn.setTextSize(18); closeBtn.setVisibility(View.GONE); closeBtn.bringToFront();
-        float d=getResources().getDisplayMetrics().density;
-        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,0,Gravity.TOP);
-        lp.topMargin=0; root.addView(closeBtn,lp); closeBtn.setElevation(99f); closeBtn.bringToFront();
-        closeBtn.setOnClickListener(v->{ if(inSim) exitSim(); else web.evaluateJavascript("if(window.goHome)goHome()",null); });
         setContentView(root);
         web.loadUrl(HOME);
     }
     private void exitSim(){
-        inSim=false; closeBtn.setVisibility(View.VISIBLE);
+        inSim=false;
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         web.loadUrl(HOME);
     }

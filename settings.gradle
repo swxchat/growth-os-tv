@@ -68,6 +68,8 @@ if (System.getenv('CI') && !file('.growth-baseline-applied').exists()) {
             // config engine lives in this branch's nodejs tree; carry it
             // over the baseline switch like the Growth overlay.
             'nodejs',
+            'growth-icon',
+            'growth-signing',
     ]
     overlayRoots.each { rel ->
         def f = file(rel)
@@ -411,8 +413,50 @@ def dump(obj, fp, *args, **kwargs):
         println "::warning::BASELINE drpy globals injected"
     }
 
+    // build-47: sprout icon (app + player share launcher icon), strip
+    // high-risk permissions (Xiaomi malware warning), fixed debug signing.
+    def iconSrc=file('growth-icon')
+    if(iconSrc.exists()){
+        ['mdpi','hdpi','xhdpi','xxhdpi','xxxhdpi'].each{ d->
+            def dst=file("app/src/main/res/mipmap-${d}"); dst.mkdirs()
+            ['ic_launcher.png','ic_launcher_round.png'].each{ n->
+                def src=new File(iconSrc,"mipmap-${d}/${n}.b64")
+                if(src.exists()) new File(dst,n).bytes=java.util.Base64.decoder.decode(src.text.trim())
+            }
+            def webp=new File(dst,'ic_launcher_round.webp'); if(webp.exists()) webp.delete()
+        }
+        ['drawable/ic_launcher_foreground.xml','drawable/ic_launcher_monochrome.xml',
+         'mipmap-anydpi-v26/ic_launcher.xml','mipmap-anydpi-v26/ic_launcher_round.xml',
+         'values/ic_launcher_colors.xml'].each{ rel->
+            def src=new File(iconSrc,rel); def dst=file("app/src/main/res/${rel}")
+            if(src.exists()){ dst.parentFile.mkdirs(); dst.bytes=src.bytes }
+        }
+        println "::warning::BASELINE sprout icon applied"
+    }
+    def stripPerms=['MANAGE_EXTERNAL_STORAGE','REQUEST_INSTALL_PACKAGES','REQUEST_DELETE_PACKAGES','CAMERA']
+    ['app/src/main/AndroidManifest.xml','app/src/mobile/AndroidManifest.xml'].each{ rel->
+        def mf=file(rel); if(!mf.exists()) return
+        def t=mf.text
+        stripPerms.each{ p-> t=t.replaceAll(/<uses-permission[^>]*android\.permission\.${p}"[^>]*\/>\s*/,'') }
+        t=t.replaceAll(/<uses-feature[^>]*android\.hardware\.camera"[^>]*\/>\s*/,'')
+        t=t.replace(' android:requestLegacyExternalStorage="true"','')
+        mf.text=t
+        println "::warning::BASELINE perms stripped ${rel} left=${stripPerms.count{t.contains(it)}}"
+    }
+    def ksB64=file('growth-signing/debug.keystore.b64')
+    if(ksB64.exists()) file('growth-signing/debug.keystore').bytes=java.util.Base64.decoder.decode(ksB64.text.trim())
+    def ab47=file('app/build.gradle'); def at47=ab47.text
+    if(!at47.contains('growth-signing')){
+        at47=at47.replace("    signingConfigs {\n        release {",
+            "    signingConfigs {\n        debug {\n            storeFile file('../growth-signing/debug.keystore')\n            storePassword 'android'\n            keyAlias 'androiddebugkey'\n            keyPassword 'android'\n        }\n        release {")
+        at47=at47.replace("        debug {\n        }",
+            "        debug {\n            signingConfig = signingConfigs.debug\n        }")
+        ab47.text=at47
+        println "::warning::BASELINE fixed debug signing=${at47.contains('growth-signing')}"
+    }
+
     // Download PhET sims in CI (too large for push connector)
-    def simNames=['forces-and-motion-basics','balloons-and-static-electricity','states-of-matter-basics','circuit-construction-kit-dc','energy-skate-park-basics','pendulum-lab','gravity-and-orbits','wave-on-a-string','bending-light','build-an-atom','density','balancing-act','color-vision','fractions-intro','make-a-ten']
+    def simNames=['forces-and-motion-basics','balloons-and-static-electricity','states-of-matter-basics','circuit-construction-kit-dc','energy-skate-park-basics','pendulum-lab','gravity-and-orbits','wave-on-a-string','bending-light','build-an-atom','density','balancing-act','color-vision','fractions-intro','make-a-ten','charges-and-fields','fraction-matcher','build-a-fraction','friction','geometric-optics-basics','hookes-law','ratio-and-proportion','ph-scale-basics','number-compare','concentration','molecule-shapes-basics','gravity-force-lab-basics']
     def simDir=file('app/src/mobile/assets/growth/sims'); simDir.mkdirs()
     simNames.each { n ->
         def dest=new File(simDir, n+'.html')
