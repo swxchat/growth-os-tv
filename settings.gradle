@@ -433,15 +433,24 @@ def dump(obj, fp, *args, **kwargs):
         }
         println "::warning::BASELINE sprout icon applied"
     }
-    def stripPerms=['MANAGE_EXTERNAL_STORAGE','REQUEST_INSTALL_PACKAGES','REQUEST_DELETE_PACKAGES','CAMERA']
+    // build-48: strip every non-essential sensitive permission. Regex alone
+    // missed library-merged ones (CAMERA etc. came from dependencies), so
+    // also inject tools:node="remove" entries into the main manifest,
+    // which the manifest merger honours over library manifests.
+    def stripPerms=['MANAGE_EXTERNAL_STORAGE','REQUEST_INSTALL_PACKAGES','REQUEST_DELETE_PACKAGES','CAMERA','READ_EXTERNAL_STORAGE','WRITE_EXTERNAL_STORAGE','USE_BIOMETRIC','USE_FINGERPRINT','BLUETOOTH_PRIVILEGED','DUMP','POST_NOTIFICATIONS','FOREGROUND_SERVICE_DATA_SYNC','RECORD_AUDIO','ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION','READ_PHONE_STATE','SYSTEM_ALERT_WINDOW','INSTALL_PACKAGES']
     ['app/src/main/AndroidManifest.xml','app/src/mobile/AndroidManifest.xml'].each{ rel->
         def mf=file(rel); if(!mf.exists()) return
         def t=mf.text
         stripPerms.each{ p-> t=t.replaceAll(/<uses-permission[^>]*android\.permission\.${p}"[^>]*\/>\s*/,'') }
-        t=t.replaceAll(/<uses-feature[^>]*android\.hardware\.camera"[^>]*\/>\s*/,'')
+        t=t.replaceAll(/<uses-feature[^>]*android\.hardware\.camera[^>]*\/>\s*/,'')
         t=t.replace(' android:requestLegacyExternalStorage="true"','')
+        if(rel.contains('main') && !t.contains('growthPermStrip')){
+            if(!t.contains('xmlns:tools')) t=t.replaceFirst(/<manifest\s/,'<manifest xmlns:tools="http://schemas.android.com/tools" ')
+            def removes=stripPerms.collect{ p-> "    <uses-permission android:name=\"android.permission.${p}\" tools:node=\"remove\" />" }.join('\n')
+            t=t.replaceFirst(/(<manifest[^>]*>)/, '$1\n    <!-- growthPermStrip build-48 -->\n'+java.util.regex.Matcher.quoteReplacement(removes))
+        }
         mf.text=t
-        println "::warning::BASELINE perms stripped ${rel} left=${stripPerms.count{t.contains(it)}}"
+        println "::warning::BASELINE perms stripped ${rel}"
     }
     def ksB64=file('growth-signing/debug.keystore.b64')
     if(ksB64.exists()) file('growth-signing/debug.keystore').bytes=java.util.Base64.decoder.decode(ksB64.text.trim())

@@ -34,6 +34,7 @@ $("tabs").onclick = e => {
   if (tab === "track") renderStats();
   if (tab === "path") renderPaths();
   if (tab === "library") ensureResources(()=>renderRes());
+  if (tab === "explore" && window.renderSims) window.renderSims();
 };
 const cats = ["", ...new Set(DATA.map(d => d.category))];
 $("cats").innerHTML = cats.map(c =>
@@ -107,7 +108,7 @@ function render() {
   if (!pool) $("count").textContent = `共 ${list.length} 个种子` + (activeStates.size ? `（已按 ${[...activeStates].map(s=>STATES[s]).join(" + ")} 筛选）` : "");
   const FIRST=24;
   $("grid").innerHTML = list.slice(0,FIRST).map(cardHTML).join("") || "<p>这个状态组合下没有种子，试试去掉一个状态筛选。</p>";
-  if(list.length>FIRST){let i=FIRST;const step=()=>{if(token!==_renderToken)return;$("grid").insertAdjacentHTML("beforeend",list.slice(i,i+36).map(cardHTML).join(""));i+=36;if(i<list.length)(window.requestIdleCallback||setTimeout)(step,50);};(window.requestIdleCallback||setTimeout)(step,50);}
+  if(list.length>FIRST){let i=FIRST;const step=()=>{if(token!==_renderToken)return;$("grid").insertAdjacentHTML("beforeend",list.slice(i,i+36).map(cardHTML).join(""));i+=36;if(i<list.length)setTimeout(step,30);};setTimeout(step,30);}
   if(false) $("grid").innerHTML = list.map(d => `
     <article class="card" onclick="showDetail('${d.seed_id}')">
       <span class="tag">${d.seed_id}</span><span class="tag">${d.category}</span>${d.version==="rural"?'<span class="tag peak">🌾农村版</span>':""}<span class="tag">${d.scene}</span>${d.stage_peak===stage?'<span class="tag peak">⭐本阶段最适合</span>':""}
@@ -538,7 +539,7 @@ applyRemoteContent();
   const last = parseInt(localStorage.getItem("growth_content_checked") || "0");
   if (Date.now() - last > 24 * 3600 * 1000) {
     localStorage.setItem("growth_content_checked", String(Date.now()));
-    checkContentUpdate(false);
+    setTimeout(()=>checkContentUpdate(false), 6000);
   }
 })();
 
@@ -667,7 +668,7 @@ document.querySelectorAll("[data-tab=library],#tab-library,#library").forEach(e=
 // FongMi 播放器入口
 (function(){
   const btn=document.createElement("button");
-  btn.textContent="📺 资源播放器（FongMi）";
+  btn.id="playerBtn"; btn.textContent="📺 资源播放器（FongMi）";
   btn.style.cssText="position:fixed;right:12px;bottom:76px;z-index:99;padding:14px 18px;border-radius:999px;background:#2e7d32;color:#fff;font-size:16px;border:none;box-shadow:0 4px 14px rgba(0,0,0,.3)";
   btn.onclick=()=>{ if(window.AndroidBridge&&AndroidBridge.openPlayer) AndroidBridge.openPlayer(); };
   document.body.appendChild(btn);
@@ -677,10 +678,11 @@ document.querySelectorAll("[data-tab=library],#tab-library,#library").forEach(e=
 (function(){
  const SIMS=[["balloons-and-static-electricity","🎈 气球与静电","4岁+"],["color-vision","🌈 颜色视觉","4岁+"],["energy-skate-park-basics","🛹 能量滑板","5岁+"],["forces-and-motion-basics","🧲 力与运动","5岁+"],["states-of-matter-basics","🧊 物质三态","5岁+"],["wave-on-a-string","〰️ 绳子上的波","5岁+"],["balancing-act","⚖️ 平衡实验","5岁+"],["make-a-ten","🔟 凑十法","5岁+"],["circuit-construction-kit-dc","💡 电路搭建","6岁+"],["pendulum-lab","🕰️ 单摆实验室","6岁+"],["gravity-and-orbits","🪐 引力与轨道","6岁+"],["density","🚢 密度沉浮","6岁+"],["fractions-intro","🍰 分数入门","6岁+"],["bending-light","🔦 光的折射","7岁+"],["build-an-atom","⚛️ 搭建原子","7岁+"],["charges-and-fields","⚡ 电荷与电场","6岁+"],["fraction-matcher","🍕 分数配对","6岁+"],["build-a-fraction","🧩 拼分数","6岁+"],["friction","🔥 摩擦生热","6岁+"],["geometric-optics-basics","🔍 透镜成像","7岁+"],["hookes-law","🪀 弹簧拉力","6岁+"],["ratio-and-proportion","⚖️ 比例天平","7岁+"],["ph-scale-basics","🧪 酸碱度","7岁+"],["number-compare","🔢 比大小","4岁+"],["concentration","🥤 浓度调配","7岁+"],["molecule-shapes-basics","🔺 分子形状","7岁+"],["gravity-force-lab-basics","🌍 万有引力","6岁+"]];
  const WEB=[["https://musiclab.chromeexperiments.com","🎵 音乐实验室","4岁+"],["https://artsandculture.google.com/experiment/blob-opera","🎤 Blob Opera","4岁+"],["https://quickdraw.withgoogle.com","✏️ 你画我猜AI","5岁+"],["https://www.autodraw.com","🖍️ AutoDraw","5岁+"]];
- const el=document.getElementById("sims"); if(!el) return;
+ window.renderSims=function(){ const el=document.getElementById("sims"); if(!el||el.children.length) return;
  el.innerHTML='<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">'+
   SIMS.map(s=>`<button style="padding:22px 8px;font-size:18px;border-radius:16px" onclick="openSim('sims/${s[0]}.html')">${s[1]}<br><small>${s[2]} · 离线</small></button>`).join("")+
-  WEB.map(s=>`<button style="padding:22px 8px;font-size:18px;border-radius:16px" onclick="openSim('${s[0]}')">${s[1]}<br><small>${s[2]} · 联网</small></button>`).join("")+'</div>';
+  WEB.map(s=>`<button style="padding:22px 8px;font-size:18px;border-radius:16px" onclick="openSim('${s[0]}')">${s[1]}<br><small>${s[2]} · 联网</small></button>`).join("")+'</div>'; };
+ window.renderSims();
  window.openSim=u=>{ let c=document.getElementById('simBox'); if(!c){c=document.createElement('div');c.id='simBox';c.style.cssText='position:fixed;left:0;right:0;bottom:0;top:0;z-index:2147483646;background:#000';document.body.appendChild(c);} c.innerHTML='<iframe src="'+u+'" style="width:100%;height:100%;border:0" allowfullscreen></iframe>'; c.hidden=false; if(window.AndroidBridge&&AndroidBridge.setLandscape)AndroidBridge.setLandscape(true); };
 })();
 
@@ -719,4 +721,4 @@ window.goHome=()=>{const po=document.getElementById('playerOverlay');if(po)po.re
 // build-47 lazy load: resources + extra seeds after first paint
 let _resLoaded=false,_resCbs=[];
 window.ensureResources=function(cb){if(_resLoaded){cb&&cb();return;}if(cb)_resCbs.push(cb);if(window._resLoading)return;window._resLoading=true;var s=document.createElement('script');s.src='resources.js';s.onload=function(){_resLoaded=true;RES=window.GROWTH_RESOURCES||[];var c=document.getElementById('resCats');if(c&&!c.children.length){c.innerHTML=["",...new Set(RES.map(r=>r.category))].map(x=>`<button data-rcat="${x}" class="${x===""?"active":""}">${x||"全部分类"}</button>`).join("");}_resCbs.forEach(f=>f());_resCbs=[];};document.head.appendChild(s);};
-(function(){var load=function(){ensureResources();var s=document.createElement('script');s.src='seeds_extra.js';s.onload=function(){if(window.GROWTH_EXTRA&&window.GROWTH_EXTRA.length){DATA.push(...window.GROWTH_EXTRA);pool=null;render();}};document.head.appendChild(s);};if(window.requestIdleCallback)requestIdleCallback(load,{timeout:2500});else setTimeout(load,800);})();
+(function(){var tries=0;var load=function(){ensureResources();var s=document.createElement('script');s.src='seeds_extra.js';s.onload=function(){if(window.GROWTH_EXTRA&&window.GROWTH_EXTRA.length&&!window._extraMerged){window._extraMerged=true;DATA.push(...window.GROWTH_EXTRA);var sc=document.getElementById('scene');var cur=sc.value;sc.innerHTML='<option value="">全部场景</option>'+[...new Set(DATA.map(d=>d.scene))].map(x=>`<option>${x}</option>`).join('');sc.value=cur;pool=null;render();}};s.onerror=function(){if(++tries<3)setTimeout(load,1000);};document.head.appendChild(s);};setTimeout(load,300);})();
